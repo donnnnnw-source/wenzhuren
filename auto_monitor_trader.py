@@ -93,17 +93,21 @@ def run_autonomous_cycle(
     today_str: Optional[str] = None,
     allow_auto_buy: bool = True,
     dry_run: bool = False,
+    confirm_ticks: int = 2,
+    pending_signals: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
-    核心单次巡检与自主模拟决策引擎（纯函数式可测设计，支持离线单元测试）：
+    核心单次巡检与自主模拟决策引擎（支持 30 秒准实时 + 连续 N 拍确认防盘中毛刺）：
     1. 刷新持仓与候选池实时价格
-    2. 扫描持仓卖出信号（严格遵守 A 股 T+1 与防重复分批止盈）
+    2. 扫描持仓卖出信号（严格遵守 A 股 T+1、防重复分批止盈，以及连续 confirm_ticks 拍确认）
     3. 扫描仓位缺口与择时买进/补仓机会
     """
     today = today_str or datetime.datetime.now().strftime("%Y-%m-%d")
     work_pf = json.loads(json.dumps(portfolio)) if dry_run else portfolio
     eff_difficulty = estimate_intraday_difficulty(base_difficulty, hs300)
     cfg = work_pf.get("config") or {}
+    req_ticks = max(1, int(confirm_ticks))
+    sig_tracker = pending_signals if pending_signals is not None else work_pf.setdefault("_pending_signals", {})
 
     # 1. 将实时报价合并到股票池行中并刷新持仓现价/最高价
     updated_pool: List[Dict[str, Any]] = []
@@ -152,6 +156,7 @@ def run_autonomous_cycle(
 
     actions_taken: List[Dict[str, Any]] = []
     t1_blocked_notes: List[str] = []
+    pending_warnings: List[str] = []
 
     # 3. 扫描持仓卖出纪律（止损 > 强止盈 > 移动止盈 > 一档分批止盈）
     for code in list(work_pf.get("positions", {}).keys()):
@@ -162,6 +167,8 @@ def run_autonomous_cycle(
         sig = evaluate_position_signal(pos, quote=quote_info, config=cfg)
 
         if sig["category"] not in {"stop_loss", "take_profit"}:
+            # 信号恢复安全区间，立即清零待确认计数（过滤掉盘中瞬间毛刺）
+            sig_tracker.pop(code, None)
             continue
 
         # 严格遵守 A 股 T+1 制度：当日买入仓位当日不可卖出
@@ -169,22 +176,42 @@ def run_autonomous_cycle(
             t1_blocked_notes.append(f"{code} {pos['name']} 触发[{sig['signal']}]，但受 A 股 T+1 限制（今日建仓）需次日执行")
             continue
 
+        if sig["signal"] == "分批止盈(1/2)" and pos.get("tp1_taken"):
+            sig_tracker.pop(code, None)
+            continue
+
+        # 连续确认防毛刺机制
+        prev = sig_tracker.get(code)
+        if prev and prev.get("signal") == sig["signal"]:
+            hits = int(prev.get("hits", 0)) + 1
+        else:
+            hits = 1
+        sig_tracker[code] = {"signal": sig["signal"], "hits": hits, "price": sig["current_price"]}
+
+        if hits < req_ticks:
+            pending_warnings.append(
+                f"{code} {pos['name']} 初次触及[{sig['signal']}]（现价¥{sig['current_price']:.2f}，防毛刺确认 {hits}/{req_ticks} 拍）"
+            )
+            continue
+
+        # 已连续确认，执行卖出并清理状态
+        sig_tracker.pop(code, None)
         if sig["signal"] == "触发止损":
-            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·硬止损清仓")
+            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·硬止损清仓(连续确认)")
             if tr:
                 actions_taken.append(tr)
         elif sig["signal"] == "强止盈落袋":
-            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·二档强止盈清仓")
+            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·二档强止盈清仓(连续确认)")
             if tr:
                 actions_taken.append(tr)
         elif sig["signal"] == "移动止盈锁利":
-            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·移动止盈锁利")
+            tr = execute_sell(work_pf, code, ratio=1.0, price=sig["current_price"], reason="自主风控·移动止盈锁利(连续确认)")
             if tr:
                 actions_taken.append(tr)
-        elif sig["signal"] == "分批止盈(1/2)" and not pos.get("tp1_taken"):
+        elif sig["signal"] == "分批止盈(1/2)":
             lot = get_lot_size(code, pos["market"])
             if int(pos["shares"]) >= 2 * lot:
-                tr = execute_sell(work_pf, code, ratio=0.5, price=sig["current_price"], reason="自主风控·一档分批止盈卖一半")
+                tr = execute_sell(work_pf, code, ratio=0.5, price=sig["current_price"], reason="自主风控·一档分批止盈卖一半(连续确认)")
                 if tr:
                     if code in work_pf["positions"]:
                         work_pf["positions"][code]["tp1_taken"] = True
@@ -211,7 +238,6 @@ def run_autonomous_cycle(
             price = c.get("price")
             if not price or price <= 0:
                 continue
-            # 跳过已持有标的（避免短期内重复加仓同一只）
             if code in work_pf.get("positions", {}):
                 continue
             ind = c.get("industry") or "-"
@@ -219,7 +245,6 @@ def run_autonomous_cycle(
                 continue
 
             entry = evaluate_entry_signal(c, difficulty=eff_difficulty, config=cfg)
-            # 仅对「顺风直买」或「现价已回踩至参考低吸买点附近」的标的自主建仓
             if entry["signal"] == "观察等待":
                 continue
             if entry["signal"] == "分批低吸" and entry["first_batch_pct"] <= 0:
@@ -250,6 +275,7 @@ def run_autonomous_cycle(
         "regime": regime["regime"],
         "target_position_pct": round(target_pos_pct, 1),
         "actions_taken": actions_taken,
+        "pending_warnings": pending_warnings,
         "t1_blocked_notes": t1_blocked_notes,
         "summary": final_summary,
     }
@@ -274,6 +300,8 @@ def append_monitor_log(log_path: str, result: Dict[str, Any]) -> None:
             )
     else:
         lines.append("- **本轮自主模拟成交**：无触发调仓，维持现有持仓。")
+    for warn in result.get("pending_warnings", []):
+        lines.append(f"- **防毛刺待确认预警**：{warn}")
     for note in result["t1_blocked_notes"]:
         lines.append(f"- **T+1 风控提示**：{note}")
     lines.append("")
@@ -285,7 +313,7 @@ def append_monitor_log(log_path: str, result: Dict[str, Any]) -> None:
         f.write("\n".join(lines) + "\n")
 
 
-def run_once_from_disk(args: argparse.Namespace) -> int:
+def run_once_from_disk(args: argparse.Namespace, force_log: bool = True) -> Dict[str, Any]:
     if os.path.exists(args.ledger):
         with open(args.ledger, "r", encoding="utf-8") as f:
             pf = json.load(f)
@@ -293,7 +321,6 @@ def run_once_from_disk(args: argparse.Namespace) -> int:
         pf = create_empty_portfolio(args.capital)
 
     pool_rows = load_csv_rows(args.input)
-    # 组装需要实时拉价的 A 股列表（候选池 + 当前模拟持仓）
     watch_items = [x for x in DEFAULT_WATCHLIST if x["market"] == "A股"]
     known_codes = {x["code"] for x in watch_items}
     for code, pos in pf.get("positions", {}).items():
@@ -311,43 +338,50 @@ def run_once_from_disk(args: argparse.Namespace) -> int:
         base_difficulty=args.difficulty,
         allow_auto_buy=not args.no_auto_buy,
         dry_run=args.dry_run,
+        confirm_ticks=args.confirm_ticks,
     )
 
     if not args.dry_run:
         with open(args.ledger, "w", encoding="utf-8") as f:
             json.dump(pf, f, ensure_ascii=False, indent=2)
-        append_monitor_log(args.log, res)
+        if force_log or res["actions_taken"] or res["pending_warnings"] or res["t1_blocked_notes"]:
+            append_monitor_log(args.log, res)
 
     s = res["summary"]
     hs = res.get("hs300")
-    print("=" * 96)
-    print(f"[{res['timestamp']}] A股实时监控与自主模拟盘巡检 {'(DRY-RUN预演)' if args.dry_run else ''}")
+    print("=" * 96, flush=True)
+    print(f"[{res['timestamp']}] A股实时监控与自主模拟盘巡检 {'(DRY-RUN预演)' if args.dry_run else ''}", flush=True)
     if hs:
-        print(f"大盘沪深300: {hs['last']:.2f} ({hs['chg_pct']:+.2f}%) | 动态难度: {res['effective_difficulty']}/100 -> {res['regime']}")
+        print(f"大盘沪深300: {hs['last']:.2f} ({hs['chg_pct']:+.2f}%) | 动态难度: {res['effective_difficulty']}/100 -> {res['regime']}", flush=True)
     print(
         f"总资产: ¥{s['total_equity']:,.2f} | 累计盈亏: {s['total_pnl']:+,.2f} ({s['total_return_pct']:+.2f}%) | "
-        f"仓位: {s['position_pct']}% | 现金: ¥{s['cash']:,.2f}"
+        f"仓位: {s['position_pct']}% | 现金: ¥{s['cash']:,.2f}",
+        flush=True,
     )
-    print(f"信号分布: {s['signals_summary']} | 自主成交笔数: {len(res['actions_taken'])}")
+    print(f"信号分布: {s['signals_summary']} | 自主成交: {len(res['actions_taken'])} | 待确认预警: {len(res['pending_warnings'])}", flush=True)
     for tr in res["actions_taken"]:
-        print(f"  [成交] {tr['side']} {tr['code']} {tr['name']} {tr['shares']}股 @ ¥{tr['price']:.2f} ({tr['reason']})")
+        print(f"  [成交] {tr['side']} {tr['code']} {tr['name']} {tr['shares']}股 @ ¥{tr['price']:.2f} ({tr['reason']})", flush=True)
+    for warn in res["pending_warnings"]:
+        print(f"  [预警] {warn}", flush=True)
     for note in res["t1_blocked_notes"]:
-        print(f"  [T+1] {note}")
-    print("-" * 96)
+        print(f"  [T+1] {note}", flush=True)
+    print("-" * 96, flush=True)
     for p in s["positions"]:
         print(
             f"  {p['code']:<10} {p['name']:<8} {p['shares']:>5}股 | 成本:{p['avg_cost']:>7.2f} 现价:{p['current_price']:>7.2f} "
-            f"盈亏:{p['pnl_pct']:>+6.2f}% | [{p['signal']}]"
+            f"盈亏:{p['pnl_pct']:>+6.2f}% | [{p['signal']}]",
+            flush=True,
         )
-    print("=" * 96)
-    return 0
+    print("=" * 96, flush=True)
+    return res
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="A股盘中实时监控与 20 万模拟盘自主买卖引擎")
+    parser = argparse.ArgumentParser(description="A股盘中 30 秒准实时监控与 20 万模拟盘自主买卖引擎")
     parser.add_argument("--once", action="store_true", help="执行一次实时监控与自主决策")
-    parser.add_argument("--watch", action="store_true", help="交易时段持续轮询盯盘")
-    parser.add_argument("--interval", type=int, default=300, help="持续盯盘间隔秒数（默认 300 秒 = 5 分钟）")
+    parser.add_argument("--watch", action="store_true", help="交易时段持续 30 秒准实时轮询盯盘")
+    parser.add_argument("--interval", type=int, default=30, help="持续盯盘间隔秒数（默认 30 秒，最低 15 秒）")
+    parser.add_argument("--confirm-ticks", type=int, default=2, help="防毛刺连续确认拍数（默认 2 拍即 60 秒确认）")
     parser.add_argument("--input", default="live_stock_pool.csv", help="基础多因子股票池 CSV")
     parser.add_argument("--ledger", default="sim_portfolio.json", help="模拟盘账本 JSON")
     parser.add_argument("--log", default="monitor_log.md", help="监控与自主成交日志路径")
@@ -358,19 +392,35 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.watch:
-        print(f"[启动持续盯盘] 交易时段每 {args.interval} 秒自动巡检一次（非交易时间自动休眠），按 Ctrl+C 停止。")
+        interval = max(15, args.interval)
+        print(
+            f"[启动 30s 准实时守护盯盘] 交易时段每 {interval} 秒自动巡检（连续 {args.confirm_ticks} 拍确认防毛刺），"
+            "非交易时间自动低功耗休眠待命...",
+            flush=True,
+        )
+        last_idle_hour = -1
+        last_logged_slot = ""
         while True:
             now = datetime.datetime.now()
             if is_a_share_trading_time(now):
+                # 仅在整半点/收盘或有成交/预警时写入 Markdown 日志，防止 30 秒刷屏
+                slot = f"{now.strftime('%Y-%m-%d %H')}:{'30' if now.minute >= 30 else '00'}"
+                should_log = slot != last_logged_slot
                 try:
-                    run_once_from_disk(args)
+                    run_once_from_disk(args, force_log=should_log)
+                    if should_log:
+                        last_logged_slot = slot
                 except Exception as exc:
-                    print(f"[{now.strftime('%H:%M:%S')}] 本轮巡检异常（下轮重试）: {exc}", file=sys.stderr)
+                    print(f"[{now.strftime('%H:%M:%S')}] 本轮巡检异常（下轮自动重试）: {exc}", file=sys.stderr, flush=True)
+                time.sleep(interval)
             else:
-                print(f"[{now.strftime('%H:%M:%S')}] 非 A 股交易时段，静默等待开盘...")
-            time.sleep(max(30, args.interval))
+                if now.hour != last_idle_hour:
+                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 非 A 股交易时段，低功耗休眠等待下一交易日 09:30 开盘...", flush=True)
+                    last_idle_hour = now.hour
+                time.sleep(60)
     else:
-        return run_once_from_disk(args)
+        run_once_from_disk(args, force_log=True)
+        return 0
 
 
 if __name__ == "__main__":

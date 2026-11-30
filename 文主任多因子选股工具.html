@@ -238,7 +238,8 @@
     </div>
     <div class="toolbar">
       <span id="dataSourceBadge" class="badge badge-amber">加载中...</span>
-      <button class="btn btn-green" id="liveRefreshBtn" onclick="fetchLiveQuotesOnline(false)">🔄 实时拉取最新行情</button>
+      <button class="btn btn-primary" id="autoRefreshToggleBtn" onclick="toggleAutoRefresh30s()">⏱ 开启30秒实时盯盘</button>
+      <button class="btn btn-green" id="liveRefreshBtn" onclick="fetchLiveQuotesOnline(false)">🔄 立即刷新行情</button>
       <button class="btn" onclick="resetState()">重置默认</button>
     </div>
   </header>
@@ -2551,9 +2552,35 @@ async function tryAutoLoadLiveData() {
   fetchLiveQuotesOnline(true);
 }
 
+let autoRefreshTimer = null;
+let autoRefreshCountdown = 30;
+let autoRefreshEnabled = false;
+
+function toggleAutoRefresh30s(forceState = null) {
+  autoRefreshEnabled = forceState !== null ? Boolean(forceState) : !autoRefreshEnabled;
+  const btn = document.getElementById("autoRefreshToggleBtn");
+  if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+
+  if (autoRefreshEnabled) {
+    autoRefreshCountdown = 30;
+    if (btn) { btn.className = "btn btn-amber"; btn.textContent = `⏱ 实时盯盘中 (${autoRefreshCountdown}s)`; }
+    autoRefreshTimer = setInterval(() => {
+      autoRefreshCountdown--;
+      if (autoRefreshCountdown <= 0) {
+        autoRefreshCountdown = 30;
+        fetchLiveQuotesOnline(true);
+      }
+      if (btn) btn.textContent = `⏱ 实时盯盘中 (${autoRefreshCountdown}s)`;
+    }, 1000);
+  } else {
+    if (btn) { btn.className = "btn btn-primary"; btn.textContent = "⏱ 开启30秒实时盯盘"; }
+  }
+}
+
 restoreLocalState();
 recompute();
 tryAutoLoadLiveData();
+toggleAutoRefresh30s(true);
 </script>
 </body>
 </html>

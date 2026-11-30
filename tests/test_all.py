@@ -267,7 +267,21 @@ class TestAutoMonitorTrader(unittest.TestCase):
         self.assertEqual(len(res_same_day["t1_blocked_notes"]), 1)
         self.assertIn("600036.SH", pf["positions"])
 
-        # 次日 (2026-12-02) 自动执行硬止损清仓
+        # 次日 (2026-12-02) 连续确认防毛刺：第 1 拍预警不卖，第 2 拍确认自动执行硬止损清仓
+        r_warn = amt.run_autonomous_cycle(
+            portfolio=pf,
+            pool_rows=pool,
+            live_quotes={"600036.SH": {"price": 35.0}},
+            hs300={"last": 4100.0, "chg_pct": -0.5},
+            base_difficulty=60.0,
+            today_str="2026-12-02",
+            allow_auto_buy=False,
+            confirm_ticks=2,
+        )
+        self.assertEqual(len(r_warn["actions_taken"]), 0)
+        self.assertEqual(len(r_warn["pending_warnings"]), 1)
+        self.assertIn("600036.SH", pf["positions"])
+
         res_next_day = amt.run_autonomous_cycle(
             portfolio=pf,
             pool_rows=pool,
@@ -276,10 +290,32 @@ class TestAutoMonitorTrader(unittest.TestCase):
             base_difficulty=60.0,
             today_str="2026-12-02",
             allow_auto_buy=False,
+            confirm_ticks=2,
         )
         self.assertEqual(len(res_next_day["actions_taken"]), 1)
         self.assertEqual(res_next_day["actions_taken"][0]["side"], "SELL")
         self.assertNotIn("600036.SH", pf["positions"])
+
+    def test_spike_rebound_clears_pending_confirmation(self):
+        """盘中瞬间插针跌破 -8% 后下一拍迅速拉回，防毛刺计数自动清零不误卖"""
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        pf = pt.create_empty_portfolio(200000.0)
+        pt.execute_buy(pf, "600036.SH", "招商银行", "A股", "银行Ⅱ", 40.0, 400, reason="测试建仓")
+        pf["positions"]["600036.SH"]["buy_date"] = "2026-11-30"
+
+        r1 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 36.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2,
+        )
+        self.assertEqual(len(r1["pending_warnings"]), 1)
+        # 30 秒后快速拉回至 39.5（未破止损线）-> 清零预警，不卖出
+        r2 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 39.5}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2,
+        )
+        self.assertEqual(len(r2["actions_taken"]), 0)
+        self.assertEqual(len(pf.get("_pending_signals", {})), 0)
+        self.assertIn("600036.SH", pf["positions"])
 
     def test_tp1_half_sell_only_triggers_once(self):
         pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
@@ -287,20 +323,24 @@ class TestAutoMonitorTrader(unittest.TestCase):
         pt.execute_buy(pf, "600036.SH", "招商银行", "A股", "银行Ⅱ", 40.0, 400, reason="测试建仓")
         pf["positions"]["600036.SH"]["buy_date"] = "2026-11-30"
 
-        # 涨至 47 (+17.5%) -> 触发一档分批止盈，卖出一半 (200 股) 并标记 tp1_taken
+        # 涨至 47 (+17.5%) -> 连续 2 拍确认触发一档分批止盈，卖出一半 (200 股) 并标记 tp1_taken
+        amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 47.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2,
+        )
         r1 = amt.run_autonomous_cycle(
             portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 47.0}},
-            today_str="2026-12-01", allow_auto_buy=False,
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2,
         )
         self.assertEqual(len(r1["actions_taken"]), 1)
         self.assertEqual(r1["actions_taken"][0]["shares"], 200)
         self.assertEqual(pf["positions"]["600036.SH"]["shares"], 200)
         self.assertTrue(pf["positions"]["600036.SH"].get("tp1_taken"))
 
-        # 5 分钟后再次巡检仍在 47.5 (+18.75%) -> 不得重复减半
+        # 30 秒后再次巡检仍在 47.5 (+18.75%) -> 不得重复减半
         r2 = amt.run_autonomous_cycle(
             portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 47.5}},
-            today_str="2026-12-01", allow_auto_buy=False,
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2,
         )
         self.assertEqual(len(r2["actions_taken"]), 0)
         self.assertEqual(pf["positions"]["600036.SH"]["shares"], 200)
