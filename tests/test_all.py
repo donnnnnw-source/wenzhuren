@@ -15,6 +15,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+import auto_monitor_trader as amt
 import backtest_engine as bt
 import fetch_market_data as fmd
 import paper_trader as pt
@@ -243,6 +244,66 @@ class TestPaperTraderAndSignals(unittest.TestCase):
         self.assertGreater(tr_sell["realized_pnl"], 3900.0)
         s2 = pt.compute_portfolio_summary(pf)
         self.assertEqual(s2["win_rate_pct"], 100.0)
+
+
+class TestAutoMonitorTrader(unittest.TestCase):
+    def test_t1_blocks_same_day_sell_and_allows_next_day(self):
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        pf = pt.create_empty_portfolio(200000.0)
+        pt.execute_buy(pf, "600036.SH", "招商银行", "A股", "银行Ⅱ", 40.0, 400, reason="测试建仓")
+        pf["positions"]["600036.SH"]["buy_date"] = "2026-12-01"
+
+        # 当日暴跌至 35 (-12.5% 触发止损)，但受 A 股 T+1 限制不得当日卖出
+        res_same_day = amt.run_autonomous_cycle(
+            portfolio=pf,
+            pool_rows=pool,
+            live_quotes={"600036.SH": {"price": 35.0}},
+            hs300={"last": 4100.0, "chg_pct": -1.0},
+            base_difficulty=60.0,
+            today_str="2026-12-01",
+            allow_auto_buy=False,
+        )
+        self.assertEqual(len(res_same_day["actions_taken"]), 0)
+        self.assertEqual(len(res_same_day["t1_blocked_notes"]), 1)
+        self.assertIn("600036.SH", pf["positions"])
+
+        # 次日 (2026-12-02) 自动执行硬止损清仓
+        res_next_day = amt.run_autonomous_cycle(
+            portfolio=pf,
+            pool_rows=pool,
+            live_quotes={"600036.SH": {"price": 35.0}},
+            hs300={"last": 4100.0, "chg_pct": -0.5},
+            base_difficulty=60.0,
+            today_str="2026-12-02",
+            allow_auto_buy=False,
+        )
+        self.assertEqual(len(res_next_day["actions_taken"]), 1)
+        self.assertEqual(res_next_day["actions_taken"][0]["side"], "SELL")
+        self.assertNotIn("600036.SH", pf["positions"])
+
+    def test_tp1_half_sell_only_triggers_once(self):
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        pf = pt.create_empty_portfolio(200000.0)
+        pt.execute_buy(pf, "600036.SH", "招商银行", "A股", "银行Ⅱ", 40.0, 400, reason="测试建仓")
+        pf["positions"]["600036.SH"]["buy_date"] = "2026-11-30"
+
+        # 涨至 47 (+17.5%) -> 触发一档分批止盈，卖出一半 (200 股) 并标记 tp1_taken
+        r1 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 47.0}},
+            today_str="2026-12-01", allow_auto_buy=False,
+        )
+        self.assertEqual(len(r1["actions_taken"]), 1)
+        self.assertEqual(r1["actions_taken"][0]["shares"], 200)
+        self.assertEqual(pf["positions"]["600036.SH"]["shares"], 200)
+        self.assertTrue(pf["positions"]["600036.SH"].get("tp1_taken"))
+
+        # 5 分钟后再次巡检仍在 47.5 (+18.75%) -> 不得重复减半
+        r2 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={"600036.SH": {"price": 47.5}},
+            today_str="2026-12-01", allow_auto_buy=False,
+        )
+        self.assertEqual(len(r2["actions_taken"]), 0)
+        self.assertEqual(pf["positions"]["600036.SH"]["shares"], 200)
 
 
 if __name__ == "__main__":
