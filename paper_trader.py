@@ -29,7 +29,14 @@ import math
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from wen_factor_screener import infer_market, load_csv_rows, normalize_code, safe_float, screen_stocks
+from wen_factor_screener import (
+    allocate_capped_inv_vol_weights,
+    infer_market,
+    load_csv_rows,
+    normalize_code,
+    safe_float,
+    screen_stocks,
+)
 
 
 # 常见港股每手股数表（未命中时默认按 100 股一手）
@@ -565,9 +572,15 @@ def build_purchase_plan(
     top_n: int = 6,
     config: Optional[Dict[str, float]] = None,
     allow_odd_lot: bool = False,
+    skip_unaffordable: bool = False,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """生成 10 万模拟本金的选股 + 精确购买数量 + 择时买进 + 止盈止损位完整清单"""
+    """
+    生成 10 万模拟本金的选股 + 精确购买数量 + 择时买进 + 止盈止损位完整清单。
+    - skip_unaffordable=True（A股真实 100 股整手推荐开启）：自动顺延跳过单手门槛高于单票上限的
+      超高价股（如 10 万本金买不起 1 手茅台），按排名依次补位并重新按反波动率分配目标仓位。
+    """
     cfg = {**DEFAULT_SIGNAL_CONFIG, **(config or {})}
+    max_single_w = 0.20
     regime, ranked, _ = screen_stocks(
         rows=rows,
         market_filter=market,
@@ -575,10 +588,45 @@ def build_purchase_plan(
         top_n=top_n,
         total_capital=capital,
         monthly_cashflow=0.0,
-        max_single_weight=0.20,
+        max_single_weight=max_single_w,
         max_industry_count=2,
     )
-    selected = [c for c in ranked if c["action"] == "入选组合"]
+
+    if skip_unaffordable and not allow_odd_lot:
+        target_pos = float(regime["target_position"])
+        max_single_budget = capital * min(target_pos, max_single_w)
+        selected: List[Dict[str, Any]] = []
+        ind_counter: Dict[str, int] = {}
+        for c in ranked:
+            if len(selected) >= top_n:
+                break
+            price = c.get("price")
+            if not price or price <= 0:
+                continue
+            lot = get_lot_size(c["code"], c["market"])
+            min_one_lot = price * lot * (1.0 + cfg["fee_rate"])
+            # 1 手门槛超过单票最大允许资金，真实账户买不起 1 手，自动顺延
+            if min_one_lot > max_single_budget:
+                continue
+            ind = c.get("industry") or "-"
+            if ind != "-" and ind_counter.get(ind, 0) >= 2:
+                continue
+            selected.append(dict(c))
+            ind_counter[ind] = ind_counter.get(ind, 0) + 1
+
+        eq_weights = allocate_capped_inv_vol_weights(
+            [c["vol"] for c in selected],
+            max_single_weight=max_single_w,
+            target_position=target_pos,
+        )
+        for c, w_eq in zip(selected, eq_weights):
+            w_total = w_eq * target_pos
+            c["action"] = "入选组合"
+            c["weight_in_total_%"] = round(w_total * 100.0, 2)
+            c["target_amount"] = round(capital * w_total, 2)
+    else:
+        selected = [c for c in ranked if c["action"] == "入选组合"]
+
     plan = []
     for c in selected:
         qty = calc_buy_quantity(
@@ -589,6 +637,12 @@ def build_purchase_plan(
             fee_rate=cfg["fee_rate"],
             allow_odd_lot=allow_odd_lot,
         )
+        # 若顺延筛选后某只恰好略差几百元凑够 1 手且不超过单票上限，补足为 1 手确保真实入选
+        if skip_unaffordable and not allow_odd_lot and qty["shares"] == 0 and c.get("price"):
+            lot = get_lot_size(c["code"], c["market"])
+            one_lot_cash = round(c["price"] * lot * (1.0 + cfg["fee_rate"]), 2)
+            if one_lot_cash <= capital * max_single_w:
+                qty = calc_buy_quantity(one_lot_cash + 1.0, c["price"], c["code"], c["market"], cfg["fee_rate"], False)
         entry = evaluate_entry_signal(c, difficulty=difficulty, config=cfg)
         plan.append({**c, **qty, "entry": entry})
     return regime, plan
@@ -606,6 +660,7 @@ def main() -> int:
         p.add_argument("--capital", type=float, default=100000.0)
         p.add_argument("--top", type=int, default=6)
         p.add_argument("--allow-odd-lot", action="store_true", help="单票预算不足一手时允许碎股模拟")
+        p.add_argument("--skip-unaffordable", action="store_true", help="严格整手模式下自动顺延跳过买不起1手的超高价股")
         p.add_argument("--ledger", default="sim_portfolio.json")
 
     p_ref = sub.add_parser("refresh", help="用最新行情刷新模拟持仓与止盈/止损/止跌信号")
@@ -625,7 +680,8 @@ def main() -> int:
         rows = load_csv_rows(args.input)
         regime, plan = build_purchase_plan(
             rows=rows, market=args.market, difficulty=args.difficulty,
-            capital=args.capital, top_n=args.top, allow_odd_lot=args.allow_odd_lot
+            capital=args.capital, top_n=args.top, allow_odd_lot=args.allow_odd_lot,
+            skip_unaffordable=args.skip_unaffordable,
         )
         print("=" * 100)
         print(f"文主任 10 万模拟建仓与择时信号清单 | 市场: {args.market} | 难度: {args.difficulty:.0f} ({regime['regime']})")

@@ -2526,6 +2526,23 @@ async function tryAutoLoadLiveData() {
         }
       }
     } catch (e) {}
+    // 若浏览器本地模拟盘为空，自动载入仓库中已建仓的 10 万模拟实盘账本
+    try {
+      const noPos = Object.keys(simPortfolio.positions || {}).length === 0;
+      const noTrades = (simPortfolio.trades || []).length === 0;
+      if (noPos && noTrades) {
+        const pResp = await fetch("./sim_portfolio.json", { cache: "no-cache" });
+        if (pResp.ok) {
+          const pf = await pResp.json();
+          if (pf && pf.initial_capital && Object.keys(pf.positions || {}).length > 0) {
+            simPortfolio = pf;
+            document.getElementById("simInitCap").value = pf.initial_capital;
+            renderSimulator();
+            saveLocalState();
+          }
+        }
+      }
+    } catch (e) {}
   } else {
     badge.textContent = `内置实盘快照（${SAMPLE_DATA.length}只）`;
     badge.className = "badge badge-amber";
