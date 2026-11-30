@@ -1,0 +1,2370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>文主任逻辑 · 多因子选股与 10 万模拟实盘信号工作台</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --panel: #131b2c;
+    --panel-2: #1a243a;
+    --border: #263452;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --orange: #f97316;
+    --orange-soft: rgba(249, 115, 22, 0.15);
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --purple: #8b5cf6;
+    --purple-soft: rgba(139, 92, 246, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .container { max-width: 1440px; margin: 0 auto; padding: 20px 18px 64px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 14px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  h1 { margin: 0 0 6px; font-size: 23px; letter-spacing: 0.3px; }
+  .subtitle { color: var(--muted); font-size: 13px; max-width: 820px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  }
+  .badge-blue { background: var(--accent-soft); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
+  .badge-green { background: var(--green-soft); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+  .badge-amber { background: var(--amber-soft); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+  .badge-orange { background: var(--orange-soft); color: #fb923c; border: 1px solid rgba(249,115,22,0.3); }
+  .badge-red { background: var(--red-soft); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+  .badge-purple { background: var(--purple-soft); color: #c4b5fd; border: 1px solid rgba(139,92,246,0.3); }
+  .badge-muted { background: rgba(147,164,195,0.12); color: var(--muted); border: 1px solid rgba(147,164,195,0.25); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 13px; border-radius: 8px; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .btn:hover { border-color: var(--accent); background: #21304d; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-green { background: #059669; border-color: #059669; color: #fff; }
+  .btn-green:hover { background: #047857; }
+  .btn-amber { background: #d97706; border-color: #d97706; color: #fff; }
+  .btn-amber:hover { background: #b45309; }
+  .btn-red { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .btn-red:hover { background: #b91c1c; }
+  .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+
+  .nav-tabs {
+    display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px;
+  }
+  .nav-tab {
+    padding: 9px 15px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; font-size: 13.5px; font-weight: 600; transition: all 0.15s;
+  }
+  .nav-tab:hover { color: var(--text); border-color: var(--accent); }
+  .nav-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .view-section { display: none; }
+  .view-section.active { display: block; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .tab {
+    padding: 7px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .grid-2 { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 18px; margin-bottom: 18px; }
+  .grid-even { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+  @media (max-width: 980px) { .grid-2, .grid-even { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 18px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .card-desc { color: var(--muted); font-size: 12.5px; margin: -6px 0 14px; }
+
+  .signal-banner {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+  }
+  @media (max-width: 860px) { .signal-banner { grid-template-columns: repeat(2, 1fr); } }
+  .sig-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    border-radius: 10px; padding: 12px 14px;
+  }
+  .sig-card.green { border-left-color: var(--green); }
+  .sig-card.amber { border-left-color: var(--amber); }
+  .sig-card.red { border-left-color: var(--red); }
+  .sig-card.blue { border-left-color: var(--accent); }
+  .sig-title { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .sig-count { font-size: 19px; font-weight: 700; }
+  .sig-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  .slider-row { margin-bottom: 12px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .slider-head span:last-child { color: #60a5fa; font-weight: 600; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .slider-hint { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-val { font-size: 19px; font-weight: 700; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .form-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 900px) { .form-grid, .form-grid-5 { grid-template-columns: repeat(2, 1fr); } }
+  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 9px; font-size: 13px;
+  }
+
+  .weight-bar {
+    display: flex; height: 12px; border-radius: 999px; overflow: hidden;
+    background: var(--bg); margin: 10px 0 8px;
+  }
+  .wb-val { background: #10b981; }
+  .wb-mom { background: #3b82f6; }
+  .wb-qual { background: #8b5cf6; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+
+  .notice {
+    background: var(--amber-soft); border: 1px solid rgba(245,158,11,0.35); color: #fde68a;
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 14px;
+  }
+  .market-tip {
+    background: var(--accent-soft); border: 1px solid rgba(59,130,246,0.3); color: #bfdbfe;
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 14px;
+  }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th, td { padding: 8px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th:nth-child(1), td:nth-child(1),
+  th:nth-child(2), td:nth-child(2),
+  th:nth-child(3), td:nth-child(3),
+  th:nth-child(4), td:nth-child(4) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.8px; user-select: none; }
+  th.sortable { cursor: pointer; }
+  th.sortable:hover { color: var(--text); }
+  th.sort-active { color: #60a5fa; }
+  tr.selected-row { background: rgba(16, 185, 129, 0.06); }
+  tr.capped-row { background: rgba(139, 92, 246, 0.05); }
+  tr.alert-red-row { background: rgba(239, 68, 68, 0.09); }
+  tr.alert-green-row { background: rgba(16, 185, 129, 0.09); }
+  tr:hover { background: rgba(59, 130, 246, 0.08); }
+
+  .z-pos { color: #34d399; font-weight: 600; }
+  .z-neg { color: #f87171; font-weight: 600; }
+  .score-pill {
+    display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 700;
+    background: var(--accent-soft); color: #93c5fd;
+  }
+
+  .sop-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (max-width: 820px) { .sop-list { grid-template-columns: 1fr; } }
+  .sop-item {
+    display: flex; align-items: flex-start; gap: 10px; background: var(--panel-2);
+    border: 1px solid var(--border); padding: 11px 13px; border-radius: 8px; font-size: 13px;
+  }
+  .sop-item input { margin-top: 3px; accent-color: var(--green); }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border); border-radius: 10px; padding: 11px;
+    text-align: center; color: var(--muted); font-size: 12.8px; cursor: pointer;
+    transition: all 0.15s ease; margin-bottom: 12px;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+
+  .chart-box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12.5px; }
+  .bar-label { width: 105px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; }
+  .bar-val { width: 58px; text-align: right; font-weight: 600; }
+
+  .opt-box {
+    background: var(--panel-2); border-left: 4px solid var(--accent); border-radius: 8px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .opt-box.warn { border-left-color: var(--amber); }
+  .opt-box.danger { border-left-color: var(--red); }
+
+  .inline-input {
+    width: 82px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 6px; font-size: 12.5px; text-align: right;
+  }
+  .inline-input-txt {
+    width: 100px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 6px; font-size: 12.5px; text-align: left;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>文主任逻辑 · 多因子选股与 10 万模拟实盘信号工作台</h1>
+      <div class="subtitle">
+        市场操作难度控仓 · Value &amp; Momentum Everywhere · 10万模拟实盘建仓手数 · 择时买进 / 止盈 / 移动止盈 / 止损 / 止跌企稳提醒 · 模拟收益净值追踪
+      </div>
+    </div>
+    <div class="toolbar">
+      <span id="dataSourceBadge" class="badge badge-amber">加载中...</span>
+      <button class="btn" onclick="downloadTemplateCSV()">下载股票池模板</button>
+      <button class="btn btn-primary" onclick="document.getElementById('csvInput').click()">导入实盘 CSV</button>
+      <button class="btn" onclick="document.getElementById('snapshotInput').click()">导入宏观快照</button>
+      <button class="btn btn-green" onclick="exportResultCSV()">导出目标组合</button>
+      <button class="btn" onclick="resetState()">重置默认</button>
+      <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="handlePoolFileSelect(event)" />
+      <input type="file" id="snapshotInput" accept=".json" style="display:none" onchange="handleSnapshotSelect(event)" />
+      <input type="file" id="holdingsInput" accept=".csv" style="display:none" onchange="handleHoldingsFileSelect(event)" />
+      <input type="file" id="backtestInput" accept=".json" style="display:none" onchange="handleBacktestFileSelect(event)" />
+      <input type="file" id="ledgerInput" accept=".json" style="display:none" onchange="handleLedgerImport(event)" />
+    </div>
+  </header>
+
+  <!-- 顶层全局信号提醒条（随时可见） -->
+  <div class="signal-banner" id="globalSignalBanner">
+    <div class="sig-card green">
+      <div class="sig-title">选股与择时买进提醒</div>
+      <div class="sig-count" id="bannerEntryCount">-</div>
+      <div class="sig-sub" id="bannerEntrySub">基于当前本金与难度计算</div>
+    </div>
+    <div class="sig-card amber">
+      <div class="sig-title">止盈 / 移动止盈提醒</div>
+      <div class="sig-count" id="bannerTpCount">0 只</div>
+      <div class="sig-sub" id="bannerTpSub">+15%分批 / +25%强止盈 / 8%回撤锁利</div>
+    </div>
+    <div class="sig-card red">
+      <div class="sig-title">止损预警 / 止跌企稳</div>
+      <div class="sig-count" id="bannerSlCount">0 止损 / 0 止跌</div>
+      <div class="sig-sub" id="bannerSlSub">-8%硬止损预警 · 估值回调企稳提示</div>
+    </div>
+    <div class="sig-card blue" style="cursor:pointer" onclick="switchView('simulator')">
+      <div class="sig-title">10万模拟盘实时总收益（点击进入）</div>
+      <div class="sig-count" id="bannerSimRet">¥100,000 (+0.00%)</div>
+      <div class="sig-sub" id="bannerSimSub">尚未建仓，点此一键模拟买入</div>
+    </div>
+  </div>
+
+  <!-- 顶层工作台切换 -->
+  <div class="nav-tabs" id="mainNav">
+    <div class="nav-tab active" data-view="screener" onclick="switchView('screener')">一、选股与动态风控</div>
+    <div class="nav-tab" data-view="simulator" onclick="switchView('simulator')">二、10万模拟实盘与买卖信号</div>
+    <div class="nav-tab" data-view="rebalance" onclick="switchView('rebalance')">三、实盘持仓对比调仓单</div>
+    <div class="nav-tab" data-view="analytics" onclick="switchView('analytics')">四、组合体检与回测曲线</div>
+    <div class="nav-tab" data-view="options" onclick="switchView('options')">五、期权风控与月度 SOP</div>
+  </div>
+
+  <!-- ================= 视图 1：选股与动态风控 ================= -->
+  <section id="view-screener" class="view-section active">
+    <div class="tabs" id="marketTabs">
+      <div class="tab active" data-market="全部" onclick="setMarket('全部', true)">全部市场</div>
+      <div class="tab" data-market="港股" onclick="setMarket('港股', true)">港股（弱式有效 · 因子Alpha强）</div>
+      <div class="tab" data-market="A股" onclick="setMarket('A股', true)">A股（去微盘 · 多因子分散）</div>
+      <div class="tab" data-market="美股" onclick="setMarket('美股', true)">美股（核心Beta + 卫星多因子）</div>
+    </div>
+    <div id="marketTip" class="market-tip"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>
+          <span>市场操作难度与动态风控仪</span>
+          <span id="regimeBadge" class="badge badge-blue">计算中...</span>
+        </h2>
+        <div class="card-desc">
+          “投资不是赌涨跌，而是判断市场的操作难度；难度大时风控重、加重价值与低波，难度小时仓位满。”
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>1. 市场波动率环境（VIX / 恒指波幅 / 20日波动）</span><span id="v1">11 / 20</span></div>
+          <input type="range" id="s1" min="0" max="20" value="11" oninput="recompute()" />
+          <div class="slider-hint"><span>0 低波温和</span><span>10 正常震荡</span><span>20 极端高波</span></div>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>2. 指数趋势与均线位置（相对60/200日均线）</span><span id="v2">15 / 20</span></div>
+          <input type="range" id="s2" min="0" max="20" value="15" oninput="recompute()" />
+          <div class="slider-hint"><span>0 均线多头顺风</span><span>10 横盘震荡</span><span>20 跌破长均线</span></div>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>3. 宏观通胀与流动性压力（CPI/PCE粘性、利率预期）</span><span id="v3">11 / 20</span></div>
+          <input type="range" id="s3" min="0" max="20" value="11" oninput="recompute()" />
+          <div class="slider-hint"><span>0 宽松顺风</span><span>10 中性博弈</span><span>20 紧缩承压</span></div>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>4. 泡沫资金面信号（企业IPO/增发激增、回购减少）</span><span id="v4">10 / 20</span></div>
+          <input type="range" id="s4" min="0" max="20" value="10" oninput="recompute()" />
+          <div class="slider-hint"><span>0 回购强劲/无泡沫</span><span>10 局部过热</span><span>20 融资潮/回购锐减</span></div>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>5. 因子拥挤度与估值极值（主线分化程度）</span><span id="v5">12 / 20</span></div>
+          <input type="range" id="s5" min="0" max="20" value="12" oninput="recompute()" />
+          <div class="slider-hint"><span>0 估值均衡</span><span>10 结构分化</span><span>20 极端泡沫极值</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>动态仓位、因子权重与实盘约束（默认 10 万本金）</span>
+          <label style="font-size:12px; color:var(--muted); font-weight:400;">
+            <input type="checkbox" id="manualWeights" onchange="toggleManualWeights()" /> 手动覆盖因子权重
+          </label>
+        </h2>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">操作难度总分</div><div class="kpi-val" id="kpiDiff">59 / 100</div><div class="kpi-sub" id="kpiLowVolSub">低波倾斜 12%</div></div>
+          <div class="kpi"><div class="kpi-label">目标 / 实配仓位</div><div class="kpi-val" id="kpiPos" style="color:var(--green)">58%</div><div class="kpi-sub" id="kpiActualPos">实际分配 58.0%</div></div>
+          <div class="kpi"><div class="kpi-label">建议投入股票</div><div class="kpi-val" id="kpiEq">5.80万</div><div class="kpi-sub">含本月新增现金流</div></div>
+          <div class="kpi"><div class="kpi-label">现金/对冲缓冲</div><div class="kpi-val" id="kpiCash" style="color:var(--amber)">4.20万</div><div class="kpi-sub" id="kpiOptMini">关注轻度保护</div></div>
+        </div>
+
+        <div class="weight-bar">
+          <div id="wbVal" class="wb-val" style="width:50%"></div>
+          <div id="wbMom" class="wb-mom" style="width:25%"></div>
+          <div id="wbQual" class="wb-qual" style="width:25%"></div>
+        </div>
+        <div class="legend" style="margin-bottom:14px;">
+          <span><i class="dot" style="background:#10b981"></i>价值腿 <strong id="wValTxt">50%</strong></span>
+          <span><i class="dot" style="background:#3b82f6"></i>残差动量腿 <strong id="wMomTxt">25%</strong></span>
+          <span><i class="dot" style="background:#8b5cf6"></i>质量防御腿 <strong id="wQualTxt">25%</strong></span>
+        </div>
+
+        <div id="manualWeightBox" class="form-grid" style="display:none; margin-bottom:12px; grid-template-columns: repeat(3, 1fr);">
+          <div class="field"><label>价值权重 (%)</label><input type="number" id="inWVal" value="50" min="0" max="100" oninput="recompute()" /></div>
+          <div class="field"><label>残差动量权重 (%)</label><input type="number" id="inWMom" value="25" min="0" max="100" oninput="recompute()" /></div>
+          <div class="field"><label>质量权重 (%)</label><input type="number" id="inWQual" value="25" min="0" max="100" oninput="recompute()" /></div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field"><label>最小总市值（亿）</label><input type="number" id="minCap" value="50" min="0" oninput="recompute()" /></div>
+          <div class="field"><label>最小日均成交（万）</label><input type="number" id="minTurnover" value="3000" min="0" oninput="recompute()" /></div>
+          <div class="field"><label>组合只数（Top N）</label><input type="number" id="topN" value="6" min="1" max="30" oninput="recompute()" /></div>
+          <div class="field"><label>单票总仓上限 (%)</label><input type="number" id="maxSingleWeight" value="20" min="5" max="100" oninput="recompute()" /></div>
+          <div class="field"><label>单行业最多只数</label><input type="number" id="maxIndustryCount" value="2" min="0" max="20" oninput="recompute()" /></div>
+          <div class="field"><label>模拟本金 / 账户资金</label><input type="number" id="totalCapital" value="100000" min="1000" step="10000" oninput="recompute()" /></div>
+          <div class="field"><label>本月新增现金流</label><input type="number" id="monthlyCashflow" value="0" min="0" step="1000" oninput="recompute()" /></div>
+          <div class="field">
+            <label>亏损/负净资产</label>
+            <select id="excludeLoss" onchange="recompute()">
+              <option value="yes" selected>剔除 PE≤0 或 PB≤0</option>
+              <option value="no">保留全部标的</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>横截面多因子选股、建议购买数量与择时买进信号</span>
+        <div class="toolbar">
+          <span id="countBadge" class="badge badge-green">入选 6 只</span>
+          <button class="btn btn-sm btn-green" onclick="buildSimFromCurrentPlan(false)">一键按组合建仓进 10 万模拟盘 →</button>
+        </div>
+      </h2>
+      <div id="dropZone" class="drop-zone" onclick="document.getElementById('csvInput').click()">
+        拖拽最新 <code>live_stock_pool.csv</code> 或富途 / moomoo / 东方财富 / 同花顺导出的 CSV 到此处，或点击上传
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="sortable sort-active" data-key="rank" onclick="setSort('rank')">排名 ▲</th>
+              <th class="sortable" data-key="action" onclick="setSort('action')">状态</th>
+              <th class="sortable" data-key="code" onclick="setSort('code')">代码</th>
+              <th class="sortable" data-key="name" onclick="setSort('name')">名称 / 行业</th>
+              <th class="sortable" data-key="score" onclick="setSort('score')">综合得分</th>
+              <th class="sortable" data-key="valZ" onclick="setSort('valZ')">价值Z</th>
+              <th class="sortable" data-key="momZ" onclick="setSort('momZ')">动量Z</th>
+              <th class="sortable" data-key="qualZ" onclick="setSort('qualZ')">质量Z</th>
+              <th class="sortable" data-key="price" onclick="setSort('price')">现价</th>
+              <th class="sortable" data-key="totalW" onclick="setSort('totalW')">总仓占比</th>
+              <th class="sortable" data-key="amount" onclick="setSort('amount')">目标金额</th>
+              <th>建议买入手数/股数</th>
+              <th>择时买进信号</th>
+              <th>一档止盈 / 硬止损</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+      <details id="rejectedBox">
+        <summary id="rejectedSummary">查看被实盘风控自动剔除的标的</summary>
+        <ul id="rejectedList" style="font-size:12.5px; color:var(--muted); padding-left:20px; margin-top:8px;"></ul>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= 视图 2：10万模拟实盘与四大买卖信号中心 ================= -->
+  <section id="view-simulator" class="view-section">
+    <!-- 信号阈值配置 + 账户快捷操作 -->
+    <div class="card">
+      <h2>
+        <span>10 万模拟实盘账户总览与止盈 / 止损 / 止跌参数设置</span>
+        <div class="toolbar">
+          <button class="btn btn-sm btn-green" onclick="buildSimFromCurrentPlan(false)">一键全额按推荐组合建仓</button>
+          <button class="btn btn-sm btn-primary" onclick="buildSimFromCurrentPlan(true)">按择时首仓比例分批建仓</button>
+          <button class="btn btn-sm" onclick="refreshSimWithCurrentPool()">用当前股票池刷新现价</button>
+          <button class="btn btn-sm" onclick="exportSimLedgerJSON()">导出账本 JSON</button>
+          <button class="btn btn-sm" onclick="document.getElementById('ledgerInput').click()">导入账本 JSON</button>
+          <button class="btn btn-sm btn-red" onclick="resetSimPortfolio()">重置模拟盘</button>
+        </div>
+      </h2>
+      <div class="form-grid-5" style="margin-bottom:10px;">
+        <div class="field"><label>模拟初始本金 (元)</label><input type="number" id="simInitCap" value="100000" min="1000" step="10000" onchange="updateSimConfig()" /></div>
+        <div class="field"><label>一档分批止盈 (+%)</label><input type="number" id="cfgTp1" value="15" min="1" max="200" oninput="updateSimConfig()" /></div>
+        <div class="field"><label>二档强止盈 (+%)</label><input type="number" id="cfgTp2" value="25" min="2" max="300" oninput="updateSimConfig()" /></div>
+        <div class="field"><label>移动止盈回撤 (%)</label><input type="number" id="cfgTrail" value="8" min="1" max="50" oninput="updateSimConfig()" /></div>
+        <div class="field"><label>硬止损警戒 (-%)</label><input type="number" id="cfgSl" value="8" min="1" max="50" oninput="updateSimConfig()" /></div>
+      </div>
+      <div style="margin-bottom:14px; font-size:12.5px; color:var(--muted);">
+        <label style="cursor:pointer;">
+          <input type="checkbox" id="allowOddLot" checked onchange="recompute()" />
+          <strong>10万小资金智能适配：</strong>整手优先，若单票目标额不足 1 手（如港股高单手股/茅台），自动按碎股模拟计算可买股数并标注提示（取消勾选则严格按整手）。
+        </label>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">模拟账户总资产</div><div class="kpi-val" id="simTotalEq">¥100,000</div><div class="kpi-sub" id="simPosPctSub">当前仓位 0.0%</div></div>
+        <div class="kpi"><div class="kpi-label">累计模拟收益</div><div class="kpi-val" id="simTotalPnl">¥0 (0.00%)</div><div class="kpi-sub" id="simFeeSub">累计交易成本 ¥0</div></div>
+        <div class="kpi"><div class="kpi-label">浮动盈亏 / 已实现盈亏</div><div class="kpi-val" id="simUnrealPnl">¥0</div><div class="kpi-sub" id="simRealPnlSub">已实现盈亏 ¥0</div></div>
+        <div class="kpi"><div class="kpi-label">可用现金 / 胜率 / 回撤</div><div class="kpi-val" id="simCashVal" style="color:var(--amber)">¥100,000</div><div class="kpi-sub" id="simStatsSub">胜率 0% · 最大回撤 0.0%</div></div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="chart-box">
+          <div style="font-size:13px; font-weight:600; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span>模拟账户总资产净值走势</span>
+            <div class="toolbar">
+              <span style="font-size:11.5px; color:var(--muted)">情景演练：</span>
+              <button class="btn btn-sm" onclick="simulateMarketShock(0.08)">普涨 +8%</button>
+              <button class="btn btn-sm" onclick="simulateMarketShock(-0.08)">回调 -8%</button>
+              <button class="btn btn-sm" onclick="simulateMarketShock('mixed')">随机分化一日</button>
+            </div>
+          </div>
+          <div id="simEquitySvg"></div>
+        </div>
+        <div class="chart-box">
+          <div style="font-size:13px; font-weight:600; margin-bottom:8px;">实时信号提醒清单（置顶高优先处理）</div>
+          <div id="simAlertsFeed" style="font-size:12.5px; max-height:215px; overflow-y:auto;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模拟持仓明细与止盈/止损/止跌实时监控 -->
+    <div class="card">
+      <h2>
+        <span>模拟持仓监控与止盈 / 移动止盈 / 止损 / 止跌信号</span>
+        <span id="simHoldCountBadge" class="badge badge-blue">持仓 0 只</span>
+      </h2>
+      <div class="card-desc">
+        可直接修改「当前价」单元格立即测算止盈、移动止盈与止损触发状态，或点击行末按钮一键执行「止盈减半 / 清仓卖出 / 补仓1手」。
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>代码</th>
+              <th>名称 / 市场</th>
+              <th>持股数</th>
+              <th>成本价</th>
+              <th>当前价(可改测算)</th>
+              <th>期间最高价</th>
+              <th>持仓市值</th>
+              <th>浮动盈亏</th>
+              <th>止盈一/二档</th>
+              <th>硬止损 / 移动线</th>
+              <th>实时信号提醒</th>
+              <th>快捷操作</th>
+            </tr>
+          </thead>
+          <tbody id="simPositionsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 今日推荐建仓组合与精确股数清单 -->
+    <div class="card">
+      <h2>
+        <span>今日多因子推荐购买组合、精确手数与择时买点（基于当前本金）</span>
+        <span id="simPlanBudgetBadge" class="badge badge-green">可投入预算 -</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>代码</th>
+              <th>名称 / 行业</th>
+              <th>现价</th>
+              <th>目标金额</th>
+              <th>每手股数</th>
+              <th>建议买入股数</th>
+              <th>预计实付(含费)</th>
+              <th>择时买进信号</th>
+              <th>参考买点 / 首仓</th>
+              <th>建仓理由与止盈止损位</th>
+              <th>单票买入</th>
+            </tr>
+          </thead>
+          <tbody id="simPlanBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 模拟交易流水 -->
+    <div class="card">
+      <h2>
+        <span>模拟交易流水记录</span>
+        <button class="btn btn-sm btn-green" onclick="exportSimTradesCSV()">导出流水 CSV</button>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>成交时间</th>
+              <th>方向</th>
+              <th>代码</th>
+              <th>名称</th>
+              <th>成交价</th>
+              <th>成交股数</th>
+              <th>成交金额</th>
+              <th>预估手续费</th>
+              <th>单笔已实现盈亏</th>
+              <th>触发原因</th>
+            </tr>
+          </thead>
+          <tbody id="simTradesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 视图 3：实盘持仓对比与调仓指令 ================= -->
+  <section id="view-rebalance" class="view-section">
+    <div class="card">
+      <h2>
+        <span>当前外部券商持仓录入 / 导入（与本月目标组合自动计算买卖差额）</span>
+        <div class="toolbar">
+          <button class="btn btn-sm" onclick="addEmptyHolding()">+ 添加持仓行</button>
+          <button class="btn btn-sm" onclick="loadSampleHoldings()">载入示例持仓</button>
+          <button class="btn btn-sm btn-primary" onclick="document.getElementById('holdingsInput').click()">导入持仓 CSV</button>
+          <button class="btn btn-sm btn-green" onclick="exportRebalanceCSV()">导出调仓执行单 CSV</button>
+        </div>
+      </h2>
+      <div class="card-desc">
+        录入您券商真实持仓后，自动对比视图一目标金额，按「先卖出腾资金 → 再新建/加仓」顺序生成买卖差额。忽略阈值：
+        <input type="number" id="minTradeThreshold" class="inline-input" value="500" min="0" step="100" oninput="renderRebalance()" /> 元
+      </div>
+      <div class="table-wrap" style="margin-bottom:16px;">
+        <table>
+          <thead>
+            <tr>
+              <th>股票代码</th><th>名称</th><th>市场</th><th>持仓股数</th><th>现价</th><th>当前持仓市值</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">当前持仓总市值</div><div class="kpi-val" id="rebCurrTotal">¥0</div></div>
+        <div class="kpi"><div class="kpi-label">目标股票总市值</div><div class="kpi-val" id="rebTgtTotal" style="color:var(--green)">¥0</div></div>
+        <div class="kpi"><div class="kpi-label">预计总卖出金额</div><div class="kpi-val" id="rebSellTotal" style="color:var(--red)">¥0</div></div>
+        <div class="kpi"><div class="kpi-label">预计总买入金额</div><div class="kpi-val" id="rebBuyTotal" style="color:var(--accent)">¥0</div></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>执行顺序 / 动作</th><th>代码</th><th>名称</th><th>市场</th><th>当前市值</th><th>目标市值</th><th>调仓差额</th><th>现价</th><th>参考买卖股数</th><th>执行备注</th>
+            </tr>
+          </thead>
+          <tbody id="rebalanceOrdersBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 视图 4：组合体检与回测曲线 ================= -->
+  <section id="view-analytics" class="view-section">
+    <div class="grid-even">
+      <div class="card">
+        <h2><span>入选组合 · 行业集中度分布</span><span id="indCountBadge" class="badge badge-blue">-</span></h2>
+        <div class="card-desc">实时核查单一行业是否过度集中，默认限制每个行业最多入选 2 只。</div>
+        <div id="industryChart" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <h2><span>入选组合 · 多因子平均暴露画像</span><span class="badge badge-purple">Z-Score 均值</span></h2>
+        <div class="card-desc">展示当前入选组合相对股票池整体的价值、残差动量、质量与低波超额暴露。</div>
+        <div id="factorExposureChart" class="chart-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>月度再平衡历史回测：策略净值 vs 等权基准 &amp; 水下回撤</span>
+        <div class="toolbar">
+          <span id="btSourceBadge" class="badge badge-amber">内置四周期压力演示（24个月）</span>
+          <button class="btn btn-sm btn-primary" onclick="document.getElementById('backtestInput').click()">导入实盘回测 JSON</button>
+        </div>
+      </h2>
+      <div class="card-desc">
+        运行 <code>python3 backtest_engine.py --panel 你的月度面板.csv --output backtest_result.json</code> 后导入即可绘制真实历史曲线。
+      </div>
+      <div class="kpi-grid" id="btKpiGrid"></div>
+      <div class="grid-even" style="margin-bottom:0;">
+        <div class="chart-box">
+          <div style="font-size:13px; font-weight:600; margin-bottom:8px; display:flex; justify-content:space-between;">
+            <span>累计净值曲线（起始 = 1.00）</span>
+            <span class="legend"><span><i class="dot" style="background:#10b981"></i>文主任多因子</span><span><i class="dot" style="background:#93a4c3"></i>等权基准</span></span>
+          </div>
+          <div id="navSvgBox"></div>
+        </div>
+        <div class="chart-box">
+          <div style="font-size:13px; font-weight:600; margin-bottom:8px; display:flex; justify-content:space-between;">
+            <span>水下回撤曲线（%）</span>
+            <span class="legend"><span><i class="dot" style="background:#3b82f6"></i>策略回撤</span><span><i class="dot" style="background:#ef4444"></i>基准回撤</span></span>
+          </div>
+          <div id="ddSvgBox"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 视图 5：期权风控参谋与月度 SOP ================= -->
+  <section id="view-options" class="view-section">
+    <div class="card">
+      <h2>
+        <span>高波动期权保护与宏观风控参谋</span>
+        <span id="optStatusBadge" class="badge badge-blue">联动难度评分</span>
+      </h2>
+      <div id="optionsAdviceBox" class="opt-box"></div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">当前难度 / 状态</div><div class="kpi-val" id="optDiffVal">59</div><div class="kpi-sub" id="optRegimeVal">-</div></div>
+        <div class="kpi"><div class="kpi-label">建议期权保护预算占比</div><div class="kpi-val" id="optBudgetPct">0.75%</div><div class="kpi-sub">占账户总资金</div></div>
+        <div class="kpi"><div class="kpi-label">对应期权预算金额</div><div class="kpi-val" id="optBudgetAmt" style="color:var(--amber)">¥0</div><div class="kpi-sub">严控权利金损耗上限</div></div>
+        <div class="kpi"><div class="kpi-label">剩余防御现金缓冲</div><div class="kpi-val" id="optCashBuf" style="color:var(--green)">¥0</div><div class="kpi-sub">可配置短债/货基生息</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>文主任月度调仓纪律检查清单（SOP · 本地自动保存）</span></h2>
+      <ul class="sop-list" id="sopList">
+        <li class="sop-item"><input type="checkbox" data-sop="0" onchange="saveLocalState()" /><span><strong>拒绝 Buy the Dip 踏空：</strong>新增现金流按当前操作难度对应仓位入场，结合择时信号分批建仓，不死等暴跌。</span></li>
+        <li class="sop-item"><input type="checkbox" data-sop="1" onchange="saveLocalState()" /><span><strong>动量月度调仓与止盈纪律：</strong>固定每月末调仓，浮盈达 +15%/+25% 或触发移动止盈回撤时按规则落袋。</span></li>
+        <li class="sop-item"><input type="checkbox" data-sop="2" onchange="saveLocalState()" /><span><strong>严守止损与止跌区分：</strong>跌破硬止损线坚决降险；高股息低估值标的回调出现止跌企稳信号时理性评估。</span></li>
+        <li class="sop-item"><input type="checkbox" data-sop="3" onchange="saveLocalState()" /><span><strong>硬性剔除小微盘陷阱：</strong>核对入选标的市值与日均成交额，绝不买入缺数据或流动性枯竭的微盘壳股。</span></li>
+        <li class="sop-item"><input type="checkbox" data-sop="4" onchange="saveLocalState()" /><span><strong>单票上限与行业分散：</strong>确认单票总仓 ≤ 20%、单一行业 ≤ 2 只，保持价值腿与残差动量腿互补。</span></li>
+        <li class="sop-item"><input type="checkbox" data-sop="5" onchange="saveLocalState()" /><span><strong>相信统计，远离主观故事：</strong>“人主观的话最不可信”，用规则和数据管住情绪，追求稳健的“慢慢变富”。</span></li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+// =========================================================================
+// 核心纯算法引擎（与 wen_factor_screener.py & paper_trader.py 保持 100% 数学一致）
+// =========================================================================
+const WenEngine = (() => {
+  const MARKET_PRESETS = {
+    "全部": { minCap: 50, minTurnover: 3000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>跨市场多因子视角：</strong>美股偏核心 Beta，港股/A股利用价值与残差动量挖掘统计超额 Alpha。" },
+    "港股": { minCap: 50, minTurnover: 2000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>港股策略提示（文主任重点）：</strong>港股处于弱式无效到弱式有效之间，将美股经典因子（残差动量 + 价值腿）平移并<strong>剔除小微盘</strong>效果尤为突出。" },
+    "A股": { minCap: 80, minTurnover: 5000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>A股策略提示：</strong>A股题材波动大，务必严格执行<strong>剔除小微盘与亏损股</strong>及单行业限额，用高股息价值腿 + 残差动量腿分散配置。" },
+    "美股": { minCap: 100, minTurnover: 10000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>美股策略提示：</strong>美股高度有效且大盘 Beta 极强，建议宽基 ETF 打底，用本工具精选的<strong>高现金流回购价值股 + 强残差动量龙头</strong>作为卫星增强仓。" }
+  };
+
+  const HK_LOT_SIZES = {
+    "00700.HK": 100, "09988.HK": 100, "03690.HK": 100, "01810.HK": 200, "00941.HK": 500,
+    "00883.HK": 1000, "00939.HK": 1000, "01398.HK": 1000, "01088.HK": 500, "02318.HK": 500,
+    "00005.HK": 400, "00388.HK": 100, "01299.HK": 200, "02020.HK": 200, "09999.HK": 100
+  };
+
+  const DEFAULT_SIGNAL_CONFIG = {
+    tp1_pct: 15.0,
+    tp2_pct: 25.0,
+    trailing_start_pct: 8.0,
+    trailing_drawdown_pct: 8.0,
+    stop_loss_pct: 8.0,
+    fee_rate: 0.0015
+  };
+
+  const COLUMN_ALIASES = {
+    code: ["股票代码", "代码", "证券代码", "标的", "code", "Code", "ticker", "Ticker", "symbol", "Symbol"],
+    name: ["股票名称", "名称", "证券简称", "简称", "name", "Name"],
+    market: ["市场", "交易市场", "所属市场", "market", "Market"],
+    industry: ["行业", "所属行业", "申万行业", "板块", "industry", "Industry", "sector", "Sector"],
+    price: ["最新价", "现价", "收盘价", "当前价", "price", "Price", "close", "Close"],
+    mkt_cap: ["总市值_亿", "总市值(亿)", "总市值（亿）", "总市值", "市值", "market_cap", "MarketCap"],
+    turnover: ["日均成交额_万", "日均成交额(万)", "成交额_万", "成交额(万)", "日均成交额", "成交额", "turnover", "Turnover"],
+    pe: ["PE_TTM", "市盈率(TTM)", "市盈率（TTM）", "市盈率-动态", "市盈率(动)", "市盈率", "PE", "pe", "pe_ttm"],
+    pb: ["PB", "市净率", "市净率MRQ", "pb", "pb_mrq"],
+    sh_yield: ["股息回购率_%", "股息回购率(%)", "股东回报率_%", "股息率_%", "股息率(%)", "股息率（TTM）", "股息率", "股息率TTM", "dividend_yield", "sh_yield"],
+    roe: ["ROE_%", "ROE(%)", "ROE", "净资产收益率", "净资产收益率(%)", "净资产收益率(加权)", "roe"],
+    debt: ["资产负债率_%", "资产负债率(%)", "资产负债率", "debt_ratio", "debt"],
+    res_mom: ["残差动量得分", "残差动量", "residual_momentum", "res_mom"],
+    ret_6m: ["近6月涨幅_%", "近6月涨跌幅", "6个月涨跌幅", "120日涨跌幅", "ret_6m"],
+    ret_1m: ["近1月涨幅_%", "近1月涨跌幅", "1个月涨跌幅", "20日涨跌幅", "ret_1m"],
+    vol: ["年化波动率_%", "年化波动率(%)", "波动率_%", "波动率", "volatility", "vol"]
+  };
+
+  function escapeHTML(str) {
+    return String(str === null || str === undefined ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function normalizeCode(code) {
+    return String(code || "").trim().toUpperCase();
+  }
+
+  function inferMarket(code, rawMarket = "") {
+    const m = String(rawMarket || "").trim();
+    if (["港股", "HK", "hk", "港"].includes(m)) return "港股";
+    if (["A股", "CN", "cn", "沪深", "沪A", "深A", "A"].includes(m)) return "A股";
+    if (["美股", "US", "us", "美"].includes(m)) return "美股";
+
+    const c = normalizeCode(code);
+    if (c.endsWith(".HK") || c.startsWith("HK")) return "港股";
+    if (/\.(SH|SZ|BJ|SS)$/.test(c) || /^(00|30|60|68|83|87|43)\d{4}$/.test(c)) return "A股";
+    if (/^\d{4,5}$/.test(c)) return "港股";
+    if (/^[A-Z][A-Z0-9.\-]{0,6}$/.test(c)) return "美股";
+    return m || "A股";
+  }
+
+  function getLotSize(code, market) {
+    const c = normalizeCode(code);
+    const mkt = inferMarket(c, market);
+    if (mkt === "A股") return 100;
+    if (mkt === "美股") return 1;
+    return HK_LOT_SIZES[c] || 100;
+  }
+
+  function calcBuyQuantity(targetAmount, price, code, market, feeRate = 0.0015, allowOddLot = false) {
+    const lotSize = getLotSize(code, market);
+    if (!price || price <= 0 || targetAmount <= 0) {
+      return { lot_size: lotSize, shares: 0, lots: 0, is_odd_lot: false, est_cost: 0, fee: 0, total_cash_needed: 0, note: "缺少现价" };
+    }
+    const usable = targetAmount / (1 + Math.max(0, feeRate));
+    const lots = Math.floor(usable / (price * lotSize));
+    let shares = lots * lotSize;
+    let isOddLot = false;
+    if (shares === 0 && allowOddLot) {
+      const odd = Math.floor(usable / price);
+      if (odd > 0) { shares = odd; isOddLot = true; }
+    }
+    const estCost = Math.round(shares * price * 100) / 100;
+    const fee = Math.round(estCost * feeRate * 100) / 100;
+    const totalNeeded = Math.round((estCost + fee) * 100) / 100;
+    let note = "";
+    if (shares === 0) {
+      const minOneLot = Math.round(price * lotSize * (1 + feeRate));
+      note = `不足1手(1手=${lotSize}股约¥${minOneLot.toLocaleString()})`;
+    } else if (isOddLot) {
+      note = `碎股模拟(${shares}股；整手需¥${Math.round(price * lotSize).toLocaleString()})`;
+    } else {
+      note = lotSize > 1 ? `${lots}手 × ${lotSize}股` : `${shares}股(1股起)`;
+    }
+    return { lot_size: lotSize, shares, lots, is_odd_lot: isOddLot, est_cost: estCost, fee, total_cash_needed: totalNeeded, note };
+  }
+
+  function evaluateEntrySignal(stock, difficulty, config = {}) {
+    const cfg = { ...DEFAULT_SIGNAL_CONFIG, ...config };
+    const price = Number(stock.price) || 0;
+    const ret1m = Number(stock.ret_1m) || 0;
+    const vol = Number(stock.vol) || 25;
+    const valZ = Number(stock.valZ !== undefined ? stock.valZ : stock.value_z) || 0;
+    const momZ = Number(stock.momZ !== undefined ? stock.momZ : stock.momentum_z) || 0;
+    const diff = Number(difficulty) || 50;
+
+    let signal = "分批低吸", level = "amber", firstBatchPct = 50, refBuy = price > 0 ? price * 0.97 : 0, reason = "";
+
+    if (diff >= 76) {
+      if (valZ >= 0.5 && vol <= 26) {
+        signal = "分批低吸"; level = "amber"; firstBatchPct = 35; refBuy = price * 0.96;
+        reason = "高难度避险期，但具备高价值低波安全垫，建议首仓35%回踩低吸";
+      } else {
+        signal = "观察等待"; level = "orange"; firstBatchPct = 0; refBuy = price * 0.93;
+        reason = "高难度避险窗口，暂缓主动进攻，等待波动收敛或回踩支撑";
+      }
+    } else if (diff <= 30) {
+      if (ret1m >= 12) {
+        signal = "分批低吸"; level = "amber"; firstBatchPct = 50; refBuy = price * 0.96;
+        reason = `市场顺风但近1月已涨${ret1m.toFixed(1)}%，防追高，建议先买50%回踩补齐`;
+      } else {
+        signal = "顺风直买"; level = "green"; firstBatchPct = 100; refBuy = price;
+        reason = "低难度顺风进攻期且短线位置温和，直接按目标仓位建仓";
+      }
+    } else {
+      if (ret1m <= -8 && momZ < -0.5) {
+        signal = "观察等待"; level = "orange"; firstBatchPct = 0; refBuy = price * 0.95;
+        reason = `近1月回撤${ret1m.toFixed(1)}%且残差动量偏弱，等待右侧止跌信号`;
+      } else if (ret1m >= 8) {
+        signal = "分批低吸"; level = "amber"; firstBatchPct = 50; refBuy = price * 0.96;
+        reason = `近1月涨幅${ret1m.toFixed(1)}%偏热，首仓50%，回调约4%再补第二批`;
+      } else if (diff <= 55 && ret1m > -5 && ret1m < 8) {
+        signal = "顺风直买"; level = "green"; firstBatchPct = 100; refBuy = price;
+        reason = "均衡复利期且股价处于平稳区间，可按月度纪律直接建仓";
+      } else {
+        signal = "分批低吸"; level = "amber"; firstBatchPct = 50; refBuy = price * 0.97;
+        reason = "震荡防御期，建议分2批建仓：先买50%，回踩约3%完成剩余配置";
+      }
+    }
+
+    const r3 = x => Math.round(x * 1000) / 1000;
+    return {
+      signal, level, first_batch_pct: firstBatchPct,
+      ref_buy_price: price > 0 ? r3(refBuy) : 0,
+      tp1_price: price > 0 ? r3(price * (1 + cfg.tp1_pct / 100)) : 0,
+      tp2_price: price > 0 ? r3(price * (1 + cfg.tp2_pct / 100)) : 0,
+      stop_loss_price: price > 0 ? r3(price * (1 - cfg.stop_loss_pct / 100)) : 0,
+      reason
+    };
+  }
+
+  function evaluatePositionSignal(pos, quote = null, config = {}) {
+    const cfg = { ...DEFAULT_SIGNAL_CONFIG, ...config };
+    const cost = Number(pos.avg_cost) || 0;
+    const curr = Number((quote && quote.price) || pos.current_price || cost);
+    const peak = Math.max(Number(pos.peak_price) || cost, curr, cost);
+
+    const pnlPct = cost > 0 ? ((curr / cost) - 1) * 100 : 0;
+    const peakPnlPct = cost > 0 ? ((peak / cost) - 1) * 100 : 0;
+    const ddFromPeakPct = peak > 0 ? ((peak - curr) / peak) * 100 : 0;
+
+    const ret1m = Number((quote && quote.ret_1m !== undefined) ? quote.ret_1m : pos.ret_1m) || 0;
+    const ret6m = Number((quote && quote.ret_6m !== undefined) ? quote.ret_6m : pos.ret_6m) || 0;
+    const peRaw = (quote && quote.pe !== undefined) ? quote.pe : pos.pe;
+    const pe = (peRaw === null || peRaw === undefined || peRaw === "" || isNaN(Number(peRaw))) ? null : Number(peRaw);
+    const valZ = Number((quote && (quote.valZ ?? quote.value_z)) ?? pos.value_z) || 0;
+
+    const r3 = x => Math.round(x * 1000) / 1000;
+    const r2 = x => Math.round(x * 100) / 100;
+
+    const tp1Price = r3(cost * (1 + cfg.tp1_pct / 100));
+    const tp2Price = r3(cost * (1 + cfg.tp2_pct / 100));
+    const slPrice = r3(cost * (1 - cfg.stop_loss_pct / 100));
+    const trailPrice = r3(peak * (1 - cfg.trailing_drawdown_pct / 100));
+
+    let signal = "正常持有", category = "hold", level = "muted", actionHint = "";
+    if (pnlPct <= -cfg.stop_loss_pct) {
+      signal = "触发止损"; category = "stop_loss"; level = "red";
+      actionHint = "建议严格执行风控止损（清仓或减仓70%+），保护本金";
+    } else if (pnlPct >= cfg.tp2_pct) {
+      signal = "强止盈落袋"; category = "take_profit"; level = "green";
+      actionHint = `浮盈达${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(1)}%（≥+${cfg.tp2_pct}%），建议落袋70%~100%`;
+    } else if (peakPnlPct >= cfg.trailing_start_pct && ddFromPeakPct >= cfg.trailing_drawdown_pct) {
+      signal = "移动止盈锁利"; category = "take_profit"; level = "amber";
+      actionHint = `较最高价¥${peak.toFixed(2)}已回撤${ddFromPeakPct.toFixed(1)}%，触发移动止盈保护利润`;
+    } else if (pnlPct >= cfg.tp1_pct) {
+      signal = "分批止盈(1/2)"; category = "take_profit"; level = "green";
+      actionHint = `浮盈达+${pnlPct.toFixed(1)}%（≥+${cfg.tp1_pct}%），建议先止盈一半，余仓跟踪移动止盈`;
+    } else if ((pnlPct <= -3.0 || ret6m <= -5.0) && ret1m >= -1.0 && (valZ >= 0.2 || (pe !== null && pe > 0 && pe <= 15))) {
+      signal = "止跌企稳信号"; category = "stabilize"; level = "blue";
+      actionHint = "估值具备安全垫且近1月跌幅收窄/翻红，出现止跌企稳特征，可持有观察或小幅补仓";
+    } else {
+      actionHint = `距一档止盈(¥${tp1Price.toFixed(2)}) / 硬止损(¥${slPrice.toFixed(2)})处于安全区间`;
+    }
+
+    return {
+      signal, category, level,
+      current_price: r3(curr), peak_price: r3(peak),
+      pnl_pct: r2(pnlPct), peak_pnl_pct: r2(peakPnlPct), dd_from_peak_pct: r2(ddFromPeakPct),
+      tp1_price: tp1Price, tp2_price: tp2Price, stop_loss_price: slPrice, trailing_stop_price: trailPrice,
+      action_hint: actionHint
+    };
+  }
+
+  function parseNumberWithUnit(val, targetUnit = null, defaultVal = null) {
+    if (val === null || val === undefined) return defaultVal;
+    if (typeof val === "number") return isNaN(val) || !isFinite(val) ? defaultVal : val;
+    let s = String(val).trim();
+    if (!s || ["nan", "none", "null", "-", "--", "—", "n/a", "亏损"].includes(s.toLowerCase())) return defaultVal;
+    s = s.replace(/^(HK\$|US\$|RMB|CNY|USD|HKD|[¥$€£])/i, "").replace(/[,"'%\s]/g, "");
+    if (!s) return defaultVal;
+
+    let mult = 1.0, hasUnit = false;
+    if (s.endsWith("万亿")) { hasUnit = true; s = s.slice(0, -2); mult = targetUnit === "yi" ? 10000 : (targetUnit === "wan" ? 1e8 : 1e12); }
+    else if (s.endsWith("亿")) { hasUnit = true; s = s.slice(0, -1); mult = targetUnit === "yi" ? 1 : (targetUnit === "wan" ? 10000 : 1e8); }
+    else if (s.endsWith("万")) { hasUnit = true; s = s.slice(0, -1); mult = targetUnit === "yi" ? 1e-4 : (targetUnit === "wan" ? 1 : 1e4); }
+    else if (/[Bb]$/.test(s)) { hasUnit = true; s = s.slice(0, -1); mult = targetUnit === "yi" ? 10 : (targetUnit === "wan" ? 100000 : 1e9); }
+    else if (/[Mm]$/.test(s)) { hasUnit = true; s = s.slice(0, -1); mult = targetUnit === "yi" ? 0.01 : (targetUnit === "wan" ? 100 : 1e6); }
+    else if (/[Kk]$/.test(s)) { hasUnit = true; s = s.slice(0, -1); mult = targetUnit === "yi" ? 1e-5 : (targetUnit === "wan" ? 0.1 : 1e3); }
+
+    const num = Number(s);
+    if (isNaN(num) || !isFinite(num)) return defaultVal;
+    if (!hasUnit) {
+      if (targetUnit === "yi" && Math.abs(num) >= 1e8) return num / 1e8;
+      if (targetUnit === "wan" && Math.abs(num) >= 1e8) return num / 1e4;
+    }
+    return num * mult;
+  }
+
+  function parseCSVRows(text) {
+    const cleanText = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    for (let i = 0; i < cleanText.length; i++) {
+      const ch = cleanText[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (cleanText[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ",") { row.push(field.trim()); field = ""; }
+        else if (ch === "\n") {
+          row.push(field.trim());
+          if (row.some(c => c !== "")) rows.push(row);
+          row = []; field = "";
+        } else field += ch;
+      }
+    }
+    row.push(field.trim());
+    if (row.some(c => c !== "")) rows.push(row);
+    if (rows.length < 2) return [];
+    const headers = rows[0].map(h => h.replace(/^\uFEFF/, "").trim());
+    const objs = [];
+    for (let i = 1; i < rows.length; i++) {
+      const obj = {};
+      headers.forEach((h, idx) => { obj[h] = rows[i][idx] !== undefined ? rows[i][idx] : ""; });
+      objs.push(obj);
+    }
+    return objs;
+  }
+
+  function getField(obj, key) {
+    const aliases = COLUMN_ALIASES[key] || [key];
+    for (const k of aliases) {
+      if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== "") return obj[k];
+    }
+    return null;
+  }
+
+  function parseStockPoolCSV(text) {
+    const rawRows = parseCSVRows(text);
+    const parsed = [];
+    for (const r of rawRows) {
+      const code = normalizeCode(getField(r, "code") || "");
+      if (!code) continue;
+      const market = inferMarket(code, getField(r, "market") || "");
+      const mktCap = parseNumberWithUnit(getField(r, "mkt_cap"), "yi", 0);
+      const turnover = parseNumberWithUnit(getField(r, "turnover"), "wan", 0);
+      const price = parseNumberWithUnit(getField(r, "price"), null, null);
+      const pe = parseNumberWithUnit(getField(r, "pe"), null, null);
+      const pb = parseNumberWithUnit(getField(r, "pb"), null, null);
+      const shYield = parseNumberWithUnit(getField(r, "sh_yield"), null, 0);
+      const roe = parseNumberWithUnit(getField(r, "roe"), null, 0);
+      const debt = parseNumberWithUnit(getField(r, "debt"), null, null);
+      const resMom = parseNumberWithUnit(getField(r, "res_mom"), null, null);
+      const ret6m = parseNumberWithUnit(getField(r, "ret_6m"), null, 0);
+      const ret1m = parseNumberWithUnit(getField(r, "ret_1m"), null, 0);
+      const vol = parseNumberWithUnit(getField(r, "vol"), null, null);
+
+      parsed.push({
+        code, name: String(getField(r, "name") || code).trim(), market,
+        industry: String(getField(r, "industry") || "-").trim(),
+        price, mkt_cap: mktCap === null ? 0 : mktCap, turnover: turnover === null ? 0 : turnover,
+        pe, pb, sh_yield: shYield === null ? 0 : shYield, roe: roe === null ? 0 : roe,
+        debt: debt === null ? 50 : debt, res_mom: resMom,
+        ret_6m: ret6m === null ? 0 : ret6m, ret_1m: ret1m === null ? 0 : ret1m,
+        vol: (vol === null || vol <= 0) ? 25 : vol
+      });
+    }
+    return parsed;
+  }
+
+  function parseHoldingsCSV(text) {
+    const rawRows = parseCSVRows(text);
+    const out = [];
+    for (const r of rawRows) {
+      const code = normalizeCode(getField(r, "code") || "");
+      if (!code) continue;
+      const name = String(getField(r, "name") || code).trim();
+      const market = inferMarket(code, getField(r, "market") || "");
+      const shares = parseNumberWithUnit(r["持仓股数"] || r["股数"] || r["shares"] || r["quantity"], null, 0) || 0;
+      const price = parseNumberWithUnit(r["现价"] || r["最新价"] || r["price"], null, null);
+      let val = parseNumberWithUnit(r["持仓市值"] || r["当前市值"] || r["current_value"] || r["market_value"], null, null);
+      if (val === null && price !== null) val = shares * price;
+      out.push({ code, name, market, shares, price: price || 0, current_value: Math.round((val || 0) * 100) / 100 });
+    }
+    return out;
+  }
+
+  function getRegime(diff) {
+    const score = Math.max(0, Math.min(100, Number(diff) || 0));
+    if (score <= 30) {
+      return {
+        label: "低难度 · 顺风进攻期", cls: "badge-green", pos: 0.95, lowVolTilt: 0.0,
+        w: { v: 0.25, m: 0.60, q: 0.15 },
+        options: { active: false, level: "normal", budgetPct: 0.0, strategy: "无需额外买保护（保留基础现金缓冲）", detail: "隐含波动率与泡沫压力低，优先维持多头复利暴露。" }
+      };
+    }
+    if (score <= 55) {
+      return {
+        label: "中低难度 · 均衡复利期", cls: "badge-blue", pos: 0.80, lowVolTilt: 0.05,
+        w: { v: 0.35, m: 0.45, q: 0.20 },
+        options: { active: false, level: "normal", budgetPct: 0.0, strategy: "多因子自然分散为主，重大事件前关注备兑增厚", detail: "价值腿与动量腿负相关性已提供良好平滑效果。" }
+      };
+    }
+    if (score <= 75) {
+      return {
+        label: "中高难度 · 震荡防御期", cls: "badge-amber", pos: 0.58, lowVolTilt: 0.12,
+        w: { v: 0.50, m: 0.25, q: 0.25 },
+        options: { active: true, level: "warn", budgetPct: 0.75, strategy: "轻度对冲：领口策略 (Collar) 或 0.5%~1.0% 虚值指数 Put", detail: "对高弹性仓位可卖出虚值 Call 贴补买入虚值 Put，或用总资金约 0.75% 买指数 Put 保护。" }
+      };
+    }
+    return {
+      label: "高难度 · 强风控避险期", cls: "badge-red", pos: 0.38, lowVolTilt: 0.20,
+      w: { v: 0.55, m: 0.15, q: 0.30 },
+      options: { active: true, level: "danger", budgetPct: 1.5, strategy: "强风控保护：1.0%~2.0% 指数 Put / 大事件跨式 (Straddle)", detail: "建议压降股票仓位至 38% 左右，预留约 1.5% 资金用于指数 Put 对冲尾部风险。" }
+    };
+  }
+
+  function zscore(arr, clip = 3.0) {
+    if (!arr.length) return [];
+    const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+    const variance = arr.length > 1 ? arr.reduce((a, b) => a + (b - mean) ** 2, 0) / (arr.length - 1) : 0;
+    const std = Math.sqrt(variance);
+    if (std <= 1e-12) return arr.map(() => 0);
+    return arr.map(v => Math.max(-clip, Math.min(clip, (v - mean) / std)));
+  }
+
+  function allocateCappedInvVolWeights(vols, maxSingleWeight = 0.20, targetPosition = 1.0) {
+    const n = vols.length;
+    if (n === 0) return [];
+    const rawInv = vols.map(v => 1.0 / Math.max(v > 0 ? v : 25.0, 10.0));
+    if (maxSingleWeight <= 0 || maxSingleWeight >= 1.0 || targetPosition <= 0) {
+      const total = rawInv.reduce((a, b) => a + b, 0) || 1.0;
+      return rawInv.map(x => x / total);
+    }
+    const capInEquity = Math.min(1.0, maxSingleWeight / targetPosition);
+    if (n * capInEquity <= 1.0 + 1e-12) return vols.map(() => capInEquity);
+
+    const weights = new Array(n).fill(0);
+    const free = new Set(Array.from({ length: n }, (_, i) => i));
+    let remaining = 1.0;
+    while (free.size > 0) {
+      let freeInvSum = 0;
+      free.forEach(i => { freeInvSum += rawInv[i]; });
+      if (freeInvSum <= 1e-12) {
+        const eq = remaining / free.size;
+        free.forEach(i => { weights[i] = Math.min(eq, capInEquity); });
+        break;
+      }
+      const exceeded = [];
+      free.forEach(i => { if (remaining * (rawInv[i] / freeInvSum) > capInEquity + 1e-12) exceeded.push(i); });
+      if (!exceeded.length) {
+        free.forEach(i => { weights[i] = remaining * (rawInv[i] / freeInvSum); });
+        break;
+      }
+      for (const i of exceeded) { weights[i] = capInEquity; remaining -= capInEquity; free.delete(i); }
+    }
+    return weights;
+  }
+
+  function screenStocks(pool, opts) {
+    const {
+      market = "全部", difficulty = 59, minCap = 50, minTurnover = 3000, excludeLoss = true,
+      topN = 6, totalCapital = 100000, monthlyCashflow = 0,
+      maxSingleWeight = 0.20, maxIndustryCount = 2, manualWeights = null
+    } = opts;
+
+    const regime = getRegime(difficulty);
+    let wv = regime.w.v, wm = regime.w.m, wq = regime.w.q;
+    if (manualWeights) {
+      const rv = Math.max(0, Number(manualWeights.v) || 0);
+      const rm = Math.max(0, Number(manualWeights.m) || 0);
+      const rq = Math.max(0, Number(manualWeights.q) || 0);
+      const s = (rv + rm + rq) || 1;
+      wv = rv / s; wm = rm / s; wq = rq / s;
+    }
+
+    const candidates = [], rejected = [];
+    for (const s of pool) {
+      const code = normalizeCode(s.code);
+      if (!code) continue;
+      const mkt = inferMarket(code, s.market);
+      if (market !== "全部" && mkt !== market) continue;
+
+      const mktCap = (s.mkt_cap === null || s.mkt_cap === undefined || isNaN(s.mkt_cap)) ? 0 : Number(s.mkt_cap);
+      const turnover = (s.turnover === null || s.turnover === undefined || isNaN(s.turnover)) ? 0 : Number(s.turnover);
+      const pe = (s.pe === null || s.pe === undefined || isNaN(s.pe)) ? null : Number(s.pe);
+      const pb = (s.pb === null || s.pb === undefined || isNaN(s.pb)) ? null : Number(s.pb);
+      const debt = (s.debt === null || s.debt === undefined || isNaN(s.debt)) ? 50 : Number(s.debt);
+      const vol = (s.vol === null || s.vol === undefined || isNaN(s.vol) || Number(s.vol) <= 0) ? 25 : Number(s.vol);
+
+      const reasons = [];
+      if (mktCap < minCap) reasons.push(`小微盘剔除(市值${mktCap.toFixed(1)}亿<${minCap}亿)`);
+      if (turnover < minTurnover) reasons.push(`低流动性(日均${turnover.toFixed(0)}万<${minTurnover}万)`);
+      if (excludeLoss && (pe === null || pe <= 0 || pb === null || pb <= 0)) reasons.push("亏损或负净资产剔除");
+      if (reasons.length) { rejected.push({ ...s, code, market: mkt, reason: reasons.join("；") }); continue; }
+
+      const ep = (pe !== null && pe > 0) ? 100.0 / pe : 0.0;
+      const bp = (pb !== null && pb > 0) ? 1.0 / pb : 0.0;
+      const hasResMom = s.res_mom !== null && s.res_mom !== undefined && !isNaN(s.res_mom);
+      const momRaw = hasResMom ? Number(s.res_mom) : ((Number(s.ret_6m) || 0) - 0.5 * (Number(s.ret_1m) || 0)) / Math.max(vol, 8.0);
+      const isFin = /银行|保险|金融/.test(s.industry || "");
+      const debtAdj = isFin ? 50.0 : debt;
+
+      candidates.push({
+        ...s, code, market: mkt, mkt_cap: mktCap, turnover, pe, pb, debt, vol,
+        sh_yield: Number(s.sh_yield) || 0, roe: Number(s.roe) || 0,
+        ep, bp, momRaw, debtAdj
+      });
+    }
+
+    const zEP = zscore(candidates.map(c => c.ep));
+    const zBP = zscore(candidates.map(c => c.bp));
+    const zSY = zscore(candidates.map(c => c.sh_yield));
+    const zMom = zscore(candidates.map(c => c.momRaw));
+    const zROE = zscore(candidates.map(c => c.roe));
+    const zDebt = zscore(candidates.map(c => -c.debtAdj));
+    const zLowVol = zscore(candidates.map(c => -c.vol));
+
+    const round3 = x => Math.round(x * 1000) / 1000;
+    const round2 = x => Math.round(x * 100) / 100;
+
+    candidates.forEach((c, i) => {
+      const valZ = 0.40 * zEP[i] + 0.25 * zBP[i] + 0.35 * zSY[i];
+      const momZ = zMom[i];
+      const qualZ = 0.65 * zROE[i] + 0.35 * zDebt[i];
+      const base = wv * valZ + wm * momZ + wq * qualZ;
+      const composite = (1 - regime.lowVolTilt) * base + regime.lowVolTilt * zLowVol[i];
+      c.valZ = round3(valZ); c.momZ = round3(momZ); c.qualZ = round3(qualZ);
+      c.lowVolZ = round3(zLowVol[i]); c.score = round3(composite);
+    });
+
+    candidates.sort((a, b) => (b.score - a.score) || a.code.localeCompare(b.code));
+
+    const selectedIdx = [], indCounter = {}, indCappedSet = new Set();
+    for (let i = 0; i < candidates.length; i++) {
+      if (selectedIdx.length >= topN) break;
+      const ind = candidates[i].industry || "-";
+      if (maxIndustryCount > 0 && ind !== "-" && (indCounter[ind] || 0) >= maxIndustryCount) {
+        indCappedSet.add(i); continue;
+      }
+      selectedIdx.push(i);
+      indCounter[ind] = (indCounter[ind] || 0) + 1;
+    }
+
+    const totalFunds = Math.max(0, (Number(totalCapital) || 0) + (Number(monthlyCashflow) || 0));
+    const eqWeights = allocateCappedInvVolWeights(selectedIdx.map(i => candidates[i].vol), maxSingleWeight, regime.pos);
+    const weightMap = {};
+    selectedIdx.forEach((idx, pos) => { weightMap[idx] = eqWeights[pos]; });
+
+    let actualPosPct = 0;
+    candidates.forEach((c, idx) => {
+      c.rank = idx + 1;
+      if (weightMap[idx] !== undefined) {
+        const wTotal = weightMap[idx] * regime.pos;
+        c.action = "入选组合";
+        c.totalW = round2(wTotal * 100);
+        c.amount = round2(totalFunds * wTotal);
+        actualPosPct += c.totalW;
+      } else if (indCappedSet.has(idx)) {
+        c.action = "行业限额跳过"; c.totalW = 0; c.amount = 0;
+      } else {
+        c.action = "备选观察"; c.totalW = 0; c.amount = 0;
+      }
+    });
+
+    return {
+      regime, weights: { v: wv, m: wm, q: wq }, totalFunds,
+      actualPosPct: round2(actualPosPct), industryDist: indCounter,
+      selectedCount: selectedIdx.length, ranked: candidates, rejected
+    };
+  }
+
+  function buildRebalancePlan(ranked, holdings, minThreshold = 500) {
+    const targetMap = {}, allMap = {}, holdingMap = {};
+    for (const c of ranked) { allMap[c.code] = c; if (c.action === "入选组合") targetMap[c.code] = c; }
+    for (const h of holdings) { const code = normalizeCode(h.code); if (code) holdingMap[code] = { ...h, code }; }
+
+    const codes = Array.from(new Set([...Object.keys(targetMap), ...Object.keys(holdingMap)]));
+    const orders = [];
+    for (const code of codes) {
+      const tgt = targetMap[code], hld = holdingMap[code], info = allMap[code] || {};
+      const name = (tgt || info || hld || {}).name || code;
+      const market = (tgt || info || hld || {}).market || inferMarket(code);
+      const currVal = hld ? (Number(hld.current_value) || 0) : 0;
+      const currShares = hld ? (Number(hld.shares) || 0) : 0;
+      const tgtVal = tgt ? (Number(tgt.amount) || 0) : 0;
+      const delta = Math.round((tgtVal - currVal) * 100) / 100;
+
+      let price = null;
+      if (tgt && tgt.price) price = Number(tgt.price);
+      else if (hld && hld.price) price = Number(hld.price);
+      else if (currShares > 0 && currVal > 0) price = currVal / currShares;
+
+      let op = "维持不动";
+      if (currVal <= 1e-6 && tgtVal > 0) op = "新建买入";
+      else if (tgtVal <= 1e-6 && currVal > 0) op = "清仓卖出";
+      else if (Math.abs(delta) < minThreshold) op = "维持不动";
+      else if (delta > 0) op = "加仓增持";
+      else op = "减仓调降";
+
+      let estShares = "", note = "";
+      if (op === "清仓卖出" && currShares > 0) { estShares = -Math.round(currShares); note = "全部清仓"; }
+      else if (op === "维持不动") { estShares = 0; note = `差额<${minThreshold}忽略`; }
+      else if (price && price > 0) {
+        const raw = delta / price;
+        if (market === "A股") { const lots = Math.floor(Math.abs(raw) / 100) * 100; estShares = delta > 0 ? lots : -lots; note = "按A股100股一手"; }
+        else { estShares = Math.round(raw); note = market === "港股" ? "港股按每手微调" : "美股按股成交"; }
+      }
+      orders.push({
+        code, name, market, operation: op,
+        current_value: Math.round(currVal * 100) / 100, target_value: Math.round(tgtVal * 100) / 100,
+        delta_amount: delta, price: price ? Math.round(price * 1000) / 1000 : "", est_shares: estShares, note
+      });
+    }
+    const prio = { "清仓卖出": 1, "减仓调降": 2, "新建买入": 3, "加仓增持": 4, "维持不动": 5 };
+    orders.sort((a, b) => (prio[a.operation] - prio[b.operation]) || (Math.abs(b.delta_amount) - Math.abs(a.delta_amount)));
+    return orders;
+  }
+
+  function createEmptyPortfolio(initialCapital = 100000, config = {}) {
+    const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const cap = Math.round(Number(initialCapital) * 100) / 100;
+    return {
+      created_at: now, updated_at: now, initial_capital: cap, cash: cap,
+      realized_pnl: 0, total_fees: 0,
+      config: { ...DEFAULT_SIGNAL_CONFIG, ...config },
+      positions: {}, trades: [],
+      equity_curve: [{ date: now.slice(0, 10), equity: cap, return_pct: 0 }]
+    };
+  }
+
+  function computePortfolioSummary(pf) {
+    const initCap = Number(pf.initial_capital) || 100000;
+    const cash = Number(pf.cash) || 0;
+    const cfg = pf.config || DEFAULT_SIGNAL_CONFIG;
+    let marketVal = 0, unrealPnl = 0;
+    const sigSum = { stop_loss: 0, take_profit: 0, stabilize: 0, hold: 0 };
+    const posList = [];
+
+    for (const code of Object.keys(pf.positions || {})) {
+      const p = pf.positions[code];
+      const sh = Number(p.shares) || 0;
+      if (sh <= 0) continue;
+      const sig = evaluatePositionSignal(p, null, cfg);
+      const mv = Math.round(sh * sig.current_price * 100) / 100;
+      const cv = Math.round(sh * (Number(p.avg_cost) || 0) * 100) / 100;
+      const pnlAmt = Math.round((mv - cv) * 100) / 100;
+      marketVal += mv; unrealPnl += pnlAmt;
+      sigSum[sig.category] = (sigSum[sig.category] || 0) + 1;
+      posList.push({ ...p, ...sig, market_value: mv, cost_value: cv, pnl_amount: pnlAmt });
+    }
+
+    const totalEq = Math.round((cash + marketVal) * 100) / 100;
+    const totalPnl = Math.round((totalEq - initCap) * 100) / 100;
+    const totalRetPct = initCap > 0 ? Math.round((totalPnl / initCap) * 10000) / 100 : 0;
+
+    const sells = (pf.trades || []).filter(t => t.side === "SELL");
+    const wins = sells.filter(t => (Number(t.realized_pnl) || 0) > 0).length;
+    const winRate = sells.length ? Math.round((wins / sells.length) * 1000) / 10 : 0;
+
+    const curve = (pf.equity_curve && pf.equity_curve.length) ? pf.equity_curve : [{ equity: initCap }];
+    let peakEq = Number(curve[0].equity) || initCap, maxDd = 0;
+    for (const pt of curve) {
+      const eq = Number(pt.equity) || initCap;
+      if (eq > peakEq) peakEq = eq;
+      const dd = peakEq > 0 ? ((eq / peakEq) - 1) * 100 : 0;
+      if (dd < maxDd) maxDd = dd;
+    }
+
+    return {
+      initial_capital: initCap, cash: Math.round(cash * 100) / 100,
+      market_value: Math.round(marketVal * 100) / 100, total_equity: totalEq,
+      position_pct: totalEq > 0 ? Math.round((marketVal / totalEq) * 1000) / 10 : 0,
+      total_pnl: totalPnl, total_return_pct: totalRetPct,
+      unrealized_pnl: Math.round(unrealPnl * 100) / 100,
+      realized_pnl: Math.round((Number(pf.realized_pnl) || 0) * 100) / 100,
+      total_fees: Math.round((Number(pf.total_fees) || 0) * 100) / 100,
+      sell_count: sells.length, win_rate_pct: winRate, max_drawdown_pct: Math.round(maxDd * 100) / 100,
+      signals_summary: sigSum, positions: posList
+    };
+  }
+
+  function recordEquitySnapshot(pf, label = null) {
+    const s = computePortfolioSummary(pf);
+    const dt = label || new Date().toISOString().slice(0, 10);
+    if (!Array.isArray(pf.equity_curve)) pf.equity_curve = [];
+    const pt = { date: dt, equity: s.total_equity, return_pct: s.total_return_pct };
+    if (pf.equity_curve.length && pf.equity_curve[pf.equity_curve.length - 1].date === dt) {
+      pf.equity_curve[pf.equity_curve.length - 1] = pt;
+    } else {
+      pf.equity_curve.push(pt);
+    }
+    pf.updated_at = new Date().toISOString().slice(0, 16).replace("T", " ");
+  }
+
+  function executeBuy(pf, code, name, market, industry, price, shares, reason = "多因子建仓", extraMeta = {}) {
+    code = normalizeCode(code);
+    if (shares <= 0 || price <= 0) return null;
+    const feeRate = Number((pf.config || {}).fee_rate ?? 0.0015);
+    let sh = Math.floor(shares);
+    let gross = Math.round(sh * price * 100) / 100;
+    let fee = Math.round(gross * feeRate * 100) / 100;
+    let totalCost = Math.round((gross + fee) * 100) / 100;
+
+    if (totalCost > (Number(pf.cash) || 0) + 1e-6) {
+      const lot = getLotSize(code, market);
+      const maxLots = Math.floor(((Number(pf.cash) || 0) / (1 + feeRate)) / (price * lot));
+      sh = maxLots * lot;
+      if (sh <= 0) return null;
+      gross = Math.round(sh * price * 100) / 100;
+      fee = Math.round(gross * feeRate * 100) / 100;
+      totalCost = Math.round((gross + fee) * 100) / 100;
+    }
+
+    pf.cash = Math.round(((Number(pf.cash) || 0) - totalCost) * 100) / 100;
+    pf.total_fees = Math.round(((Number(pf.total_fees) || 0) + fee) * 100) / 100;
+    if (!pf.positions) pf.positions = {};
+    const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+
+    if (pf.positions[code] && pf.positions[code].shares > 0) {
+      const old = pf.positions[code];
+      const newSh = old.shares + sh;
+      old.avg_cost = Math.round(((old.shares * old.avg_cost + gross) / newSh) * 10000) / 10000;
+      old.shares = newSh;
+      old.current_price = Math.round(price * 1000) / 1000;
+      old.peak_price = Math.round(Math.max(old.peak_price || price, price) * 1000) / 1000;
+    } else {
+      pf.positions[code] = {
+        code, name, market, industry, shares: sh,
+        avg_cost: Math.round(price * 10000) / 10000,
+        current_price: Math.round(price * 1000) / 1000,
+        peak_price: Math.round(price * 1000) / 1000,
+        buy_date: now.slice(0, 10),
+        pe: extraMeta.pe ?? null, value_z: extraMeta.valZ ?? extraMeta.value_z ?? 0,
+        ret_1m: extraMeta.ret_1m ?? 0, ret_6m: extraMeta.ret_6m ?? 0
+      };
+    }
+
+    const trade = { time: now, side: "BUY", code, name, market, price: Math.round(price * 1000) / 1000, shares: sh, amount: gross, fee, realized_pnl: 0, reason };
+    if (!Array.isArray(pf.trades)) pf.trades = [];
+    pf.trades.push(trade);
+    recordEquitySnapshot(pf);
+    return trade;
+  }
+
+  function executeSell(pf, code, ratio = 1.0, price = null, reason = "信号卖出") {
+    code = normalizeCode(code);
+    const pos = (pf.positions || {})[code];
+    if (!pos || pos.shares <= 0) return null;
+    const currSh = pos.shares;
+    const sellPrice = (price && price > 0) ? Number(price) : Number(pos.current_price);
+    const lot = getLotSize(code, pos.market);
+
+    let sellSh = currSh;
+    if (ratio < 0.999) {
+      const raw = Math.floor(currSh * Math.max(0, ratio));
+      sellSh = lot > 1 ? Math.floor(raw / lot) * lot : raw;
+      if (sellSh <= 0) sellSh = Math.min(currSh, lot);
+    }
+
+    const feeRate = Number((pf.config || {}).fee_rate ?? 0.0015);
+    const gross = Math.round(sellSh * sellPrice * 100) / 100;
+    const fee = Math.round(gross * feeRate * 100) / 100;
+    const netIn = Math.round((gross - fee) * 100) / 100;
+    const realized = Math.round(((sellPrice - pos.avg_cost) * sellSh - fee) * 100) / 100;
+
+    pf.cash = Math.round(((Number(pf.cash) || 0) + netIn) * 100) / 100;
+    pf.realized_pnl = Math.round(((Number(pf.realized_pnl) || 0) + realized) * 100) / 100;
+    pf.total_fees = Math.round(((Number(pf.total_fees) || 0) + fee) * 100) / 100;
+
+    const remain = currSh - sellSh;
+    if (remain <= 0) delete pf.positions[code];
+    else { pos.shares = remain; pos.current_price = Math.round(sellPrice * 1000) / 1000; }
+
+    const now = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const trade = { time: now, side: "SELL", code, name: pos.name, market: pos.market, price: Math.round(sellPrice * 1000) / 1000, shares: sellSh, amount: gross, fee, realized_pnl: realized, reason };
+    if (!Array.isArray(pf.trades)) pf.trades = [];
+    pf.trades.push(trade);
+    recordEquitySnapshot(pf);
+    return trade;
+  }
+
+  function csvEscape(v) {
+    const s = String(v === null || v === undefined ? "" : v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  return {
+    MARKET_PRESETS, HK_LOT_SIZES, DEFAULT_SIGNAL_CONFIG,
+    escapeHTML, normalizeCode, inferMarket, getLotSize, calcBuyQuantity,
+    evaluateEntrySignal, evaluatePositionSignal, parseNumberWithUnit,
+    parseCSVRows, parseStockPoolCSV, parseHoldingsCSV, getRegime, zscore,
+    allocateCappedInvVolWeights, screenStocks, buildRebalancePlan,
+    createEmptyPortfolio, computePortfolioSummary, recordEquitySnapshot,
+    executeBuy, executeSell, csvEscape
+  };
+})();
+
+if (typeof window !== "undefined") {
+  window.WenEngine = WenEngine;
+}
+
+// =========================================================================
+// 内置兜底示例池（本地 file:// 无法 fetch 同目录 CSV 时自动启用）
+// =========================================================================
+const SAMPLE_DATA = [
+  {code:"00700.HK",name:"腾讯控股",market:"港股",industry:"软件服务",price:359.2,mkt_cap:32660.8,turnover:1328329,pe:11.94,pb:2.31,sh_yield:1.48,roe:15.03,debt:44.69,res_mom:-0.9073,ret_6m:-16.43,ret_1m:2.05,vol:27.36},
+  {code:"00941.HK",name:"中国移动",market:"港股",industry:"电讯",price:77.45,mkt_cap:16808.4,turnover:136814,pe:11.27,pb:1.01,sh_yield:6.99,roe:7.43,debt:33.19,res_mom:-0.2158,ret_6m:5.42,ret_1m:-0.39,vol:14.94},
+  {code:"00883.HK",name:"中国海洋石油",market:"港股",industry:"石油及天然气",price:21.34,mkt_cap:10142.9,turnover:144822,pe:6.25,pb:1.03,sh_yield:6.98,roe:14.44,debt:29.83,res_mom:-0.0934,ret_6m:8.99,ret_1m:-0.37,vol:29.88},
+  {code:"00939.HK",name:"建设银行",market:"港股",industry:"银行",price:10.17,mkt_cap:26604.8,turnover:395599,pe:6.45,pb:0.62,sh_yield:4.32,roe:7.21,debt:91.85,res_mom:-0.0469,ret_6m:29.79,ret_1m:0.39,vol:19.27},
+  {code:"01398.HK",name:"工商银行",market:"港股",industry:"银行",price:7.69,mkt_cap:27407.6,turnover:289931,pe:6.16,pb:0.59,sh_yield:4.83,roe:6.63,debt:92.39,res_mom:-0.1404,ret_6m:22.47,ret_1m:0.85,vol:16.95},
+  {code:"01088.HK",name:"中国神华",market:"港股",industry:"煤炭",price:39.44,mkt_cap:8554.3,turnover:120606,pe:13.28,pb:1.62,sh_yield:5.89,roe:9.73,debt:40.42,res_mom:-0.0784,ret_6m:4.04,ret_1m:0.87,vol:25.39},
+  {code:"02318.HK",name:"中国平安",market:"港股",industry:"保险",price:53.95,mkt_cap:9769.1,turnover:551133,pe:8.4,pb:0.8,sh_yield:5.83,roe:9.45,debt:89.8,res_mom:-0.4474,ret_6m:7.83,ret_1m:4.45,vol:26.08},
+  {code:"00005.HK",name:"汇丰控股",market:"港股",industry:"银行",price:130.5,mkt_cap:22338.7,turnover:103450,pe:10.79,pb:1.46,sh_yield:4.51,roe:11.02,debt:94.3,res_mom:-0.1737,ret_6m:-11.27,ret_1m:0.46,vol:25.09},
+  {code:"02020.HK",name:"安踏体育",market:"港股",industry:"纺织及服饰",price:83.85,mkt_cap:2345.0,turnover:119635,pe:12.84,pb:2.84,sh_yield:3.09,roe:13.8,debt:38.39,res_mom:-0.1841,ret_6m:20.41,ret_1m:1.76,vol:23.06},
+  {code:"600036.SH",name:"招商银行",market:"A股",industry:"银行Ⅱ",price:41.99,mkt_cap:10589.8,turnover:625119,pe:6.93,pb:0.9,sh_yield:2.39,roe:10.12,debt:89.9,res_mom:-0.1797,ret_6m:21.53,ret_1m:-1.39,vol:17.04},
+  {code:"600519.SH",name:"贵州茅台",market:"A股",industry:"白酒Ⅱ",price:1465.5,mkt_cap:18320.0,turnover:700797,pe:22.3,pb:6.76,sh_yield:3.66,roe:24.47,debt:11.9,res_mom:0.014,ret_6m:23.62,ret_1m:-0.47,vol:18.2},
+  {code:"600941.SH",name:"中国移动",market:"A股",industry:"通信服务",price:102.6,mkt_cap:22266.5,turnover:246150,pe:17.4,pb:1.6,sh_yield:4.59,roe:7.5,debt:33.75,res_mom:0.0124,ret_6m:22.27,ret_1m:-2.74,vol:17.0},
+  {code:"000333.SZ",name:"美的集团",market:"A股",industry:"白色家电",price:92.58,mkt_cap:7064.2,turnover:363388,pe:14.89,pb:3.22,sh_yield:4.64,roe:18.06,debt:62.42,res_mom:-0.0338,ret_6m:23.24,ret_1m:-0.44,vol:19.76},
+  {code:"601857.SH",name:"中国石油",market:"A股",industry:"炼化及贸易",price:12.43,mkt_cap:22749.5,turnover:225524,pe:12.28,pb:1.39,sh_yield:4.1,roe:9.4,debt:40.57,res_mom:0.0383,ret_6m:46.63,ret_1m:-0.64,vol:35.32},
+  {code:"601088.SH",name:"中国神华",market:"A股",industry:"煤炭开采",price:50.35,mkt_cap:10920.6,turnover:318308,pe:20.05,pb:2.46,sh_yield:3.99,roe:8.81,debt:40.83,res_mom:0.0987,ret_6m:34.84,ret_1m:-1.0,vol:26.51},
+  {code:"600900.SH",name:"长江电力",market:"A股",industry:"电力",price:31.03,mkt_cap:7592.5,turnover:543967,pe:23.25,pb:3.32,sh_yield:2.55,roe:11.66,debt:57.01,res_mom:0.0409,ret_6m:20.6,ret_1m:-0.61,vol:14.45},
+  {code:"CVX",name:"雪佛龙",market:"美股",industry:"能源",price:212.45,mkt_cap:4175.5,turnover:98161,pe:15.48,pb:2.15,sh_yield:3.38,roe:12.71,debt:40.09,res_mom:0.3006,ret_6m:30.36,ret_1m:0.0,vol:30.26},
+  {code:"JPM",name:"摩根大通",market:"美股",industry:"金融",price:322.96,mkt_cap:8576.6,turnover:114401,pe:13.0,pb:2.3,sh_yield:1.92,roe:14.41,debt:92.69,res_mom:-0.1826,ret_6m:-0.4,ret_1m:0.0,vol:18.63},
+  {code:"KO",name:"可口可乐",market:"美股",industry:"日常消费品",price:97.4,mkt_cap:4190.1,turnover:90620,pe:28.64,pb:11.21,sh_yield:2.16,roe:35.54,debt:63.38,res_mom:0.1935,ret_6m:20.56,ret_1m:0.0,vol:16.45},
+  {code:"BRK.B",name:"伯克希尔-B",market:"美股",industry:"金融",price:580.79,mkt_cap:12339.0,turnover:144368,pe:16.01,pb:1.62,sh_yield:0.0,roe:7.83,debt:41.44,res_mom:-0.1652,ret_6m:16.07,ret_1m:0.0,vol:16.48},
+  {code:"PG",name:"宝洁",market:"美股",industry:"日常消费品",price:172.86,mkt_cap:4006.5,turnover:84051,pe:25.0,pb:7.27,sh_yield:2.51,roe:8.67,debt:58.43,res_mom:0.1088,ret_6m:19.55,ret_1m:0.0,vol:19.11},
+  {code:"AAPL",name:"苹果",market:"美股",industry:"信息技术",price:358.54,mkt_cap:52103.7,turnover:812258,pe:39.42,pb:46.48,sh_yield:0.3,roe:142.26,debt:72.29,res_mom:0.0855,ret_6m:24.11,ret_1m:0.0,vol:21.26}
+];
+
+const SAMPLE_HOLDINGS = [
+  { code: "00883.HK", name: "中国海洋石油", market: "港股", shares: 1000, price: 21.34, current_value: 21340 },
+  { code: "00939.HK", name: "建设银行", market: "港股", shares: 2000, price: 10.17, current_value: 20340 },
+  { code: "00700.HK", name: "腾讯控股", market: "港股", shares: 100, price: 359.2, current_value: 35920 }
+];
+
+const DEMO_BACKTEST = {
+  title: "四周期压力场景演示（顺风 → 震荡 → 泡沫回撤 → 价值修复）",
+  months_labels: ["24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01"],
+  metrics: {
+    months: 24, total_return_pct: 44.22, bench_total_return_pct: 29.24, cagr_pct: 20.09, bench_cagr_pct: 13.68,
+    alpha_annual_pct: 6.41, vol_annual_pct: 6.01, bench_vol_annual_pct: 11.95, sharpe: 3.01, bench_sharpe: 0.98,
+    max_drawdown_pct: -5.56, bench_max_drawdown_pct: -23.48, drawdown_reduction_pct: 17.92, calmar: 3.61,
+    monthly_win_rate_pct: 75.0, beat_bench_rate_pct: 41.7, avg_monthly_turnover_pct: 12.6,
+    nav_curve: [1.0,1.028,1.060,1.092,1.124,1.161,1.195,1.211,1.228,1.221,1.245,1.261,1.279,1.258,1.236,1.218,1.208,1.226,1.251,1.289,1.324,1.356,1.388,1.416,1.442],
+    bench_nav_curve: [1.0,1.029,1.058,1.091,1.125,1.164,1.198,1.193,1.212,1.186,1.204,1.189,1.178,1.106,1.036,0.978,0.931,0.965,1.005,1.052,1.102,1.151,1.201,1.248,1.292],
+    drawdown_curve: [0,0,0,0,0,0,0,0,0,-0.57,0,0,0,-1.64,-3.36,-4.77,-5.56,-4.14,-2.19,0,0,0,0,0,0],
+    bench_drawdown_curve: [0,0,0,0,0,0,0,-0.42,0,-2.15,-0.66,-1.90,-2.81,-8.75,-14.52,-19.31,-23.48,-20.38,-17.08,-13.20,-9.08,-5.03,-0.91,0,0]
+  }
+};
+
+// =========================================================================
+// 应用状态管理与持久化
+// =========================================================================
+let currentPool = [...SAMPLE_DATA];
+let currentMarket = "全部";
+let currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
+let currentBacktest = DEMO_BACKTEST;
+let simPortfolio = WenEngine.createEmptyPortfolio(100000);
+let lastResult = null;
+let lastOrders = [];
+let sortState = { key: "rank", asc: true };
+let shockStep = 0;
+
+const STORAGE_KEY = "wenzhuren_screener_v3_sim10w";
+
+function fmtMoney(n) {
+  if (Math.abs(n) >= 10000) return (n / 10000).toFixed(2) + "万";
+  return Math.round(n).toLocaleString();
+}
+
+function getDiffScore() {
+  return [1, 2, 3, 4, 5].reduce((acc, i) => acc + Number(document.getElementById("s" + i).value), 0);
+}
+
+function getSignalConfigFromUI() {
+  return {
+    tp1_pct: Math.max(1, Number(document.getElementById("cfgTp1").value) || 15),
+    tp2_pct: Math.max(2, Number(document.getElementById("cfgTp2").value) || 25),
+    trailing_start_pct: 8.0,
+    trailing_drawdown_pct: Math.max(1, Number(document.getElementById("cfgTrail").value) || 8),
+    stop_loss_pct: Math.max(1, Number(document.getElementById("cfgSl").value) || 8),
+    fee_rate: 0.0015
+  };
+}
+
+function switchView(view) {
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.toggle("active", t.dataset.view === view));
+  document.querySelectorAll(".view-section").forEach(s => s.classList.toggle("active", s.id === "view-" + view));
+  if (view === "simulator") renderSimulator();
+  if (view === "rebalance") renderRebalance();
+  if (view === "analytics") renderAnalytics();
+  if (view === "options") renderOptions();
+}
+
+function setMarket(m, applyPreset = false) {
+  currentMarket = m;
+  document.querySelectorAll("#marketTabs .tab").forEach(t => t.classList.toggle("active", t.dataset.market === m));
+  if (applyPreset && WenEngine.MARKET_PRESETS[m]) {
+    const p = WenEngine.MARKET_PRESETS[m];
+    document.getElementById("minCap").value = p.minCap;
+    document.getElementById("minTurnover").value = p.minTurnover;
+    document.getElementById("maxSingleWeight").value = p.maxSingleWeight;
+    document.getElementById("maxIndustryCount").value = p.maxIndustryCount;
+  }
+  recompute();
+}
+
+function toggleManualWeights() {
+  document.getElementById("manualWeightBox").style.display = document.getElementById("manualWeights").checked ? "grid" : "none";
+  recompute();
+}
+
+function setSort(key) {
+  if (sortState.key === key) sortState.asc = !sortState.asc;
+  else { sortState.key = key; sortState.asc = ["rank", "code", "name", "price"].includes(key); }
+  renderTable();
+}
+
+function saveLocalState() {
+  try {
+    const sopChecks = Array.from(document.querySelectorAll("#sopList input[type=checkbox]")).map(el => el.checked);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      market: currentMarket,
+      sliders: [1, 2, 3, 4, 5].map(i => Number(document.getElementById("s" + i).value)),
+      minCap: document.getElementById("minCap").value,
+      minTurnover: document.getElementById("minTurnover").value,
+      topN: document.getElementById("topN").value,
+      maxSingleWeight: document.getElementById("maxSingleWeight").value,
+      maxIndustryCount: document.getElementById("maxIndustryCount").value,
+      totalCapital: document.getElementById("totalCapital").value,
+      monthlyCashflow: document.getElementById("monthlyCashflow").value,
+      excludeLoss: document.getElementById("excludeLoss").value,
+      simInitCap: document.getElementById("simInitCap").value,
+      cfgTp1: document.getElementById("cfgTp1").value,
+      cfgTp2: document.getElementById("cfgTp2").value,
+      cfgTrail: document.getElementById("cfgTrail").value,
+      cfgSl: document.getElementById("cfgSl").value,
+      holdings: currentHoldings,
+      simPortfolio,
+      sopChecks
+    }));
+  } catch (e) {}
+}
+
+function restoreLocalState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (st.sliders && st.sliders.length === 5) st.sliders.forEach((v, i) => { document.getElementById("s" + (i + 1)).value = v; });
+    ["minCap","minTurnover","topN","maxSingleWeight","maxIndustryCount","totalCapital","monthlyCashflow","excludeLoss","simInitCap","cfgTp1","cfgTp2","cfgTrail","cfgSl"].forEach(id => {
+      if (st[id] !== undefined) document.getElementById(id).value = st[id];
+    });
+    if (st.market && WenEngine.MARKET_PRESETS[st.market]) {
+      currentMarket = st.market;
+      document.querySelectorAll("#marketTabs .tab").forEach(t => t.classList.toggle("active", t.dataset.market === currentMarket));
+    }
+    if (Array.isArray(st.holdings) && st.holdings.length) currentHoldings = st.holdings;
+    if (st.simPortfolio && st.simPortfolio.initial_capital) simPortfolio = st.simPortfolio;
+    if (Array.isArray(st.sopChecks)) document.querySelectorAll("#sopList input[type=checkbox]").forEach((el, idx) => { el.checked = Boolean(st.sopChecks[idx]); });
+  } catch (e) {}
+}
+
+function resetState() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
+  currentBacktest = DEMO_BACKTEST;
+  simPortfolio = WenEngine.createEmptyPortfolio(100000);
+  [11, 15, 11, 10, 12].forEach((v, i) => { document.getElementById("s" + (i + 1)).value = v; });
+  document.getElementById("manualWeights").checked = false;
+  document.getElementById("manualWeightBox").style.display = "none";
+  document.getElementById("topN").value = 6;
+  document.getElementById("totalCapital").value = 100000;
+  document.getElementById("monthlyCashflow").value = 0;
+  document.getElementById("simInitCap").value = 100000;
+  document.getElementById("cfgTp1").value = 15;
+  document.getElementById("cfgTp2").value = 25;
+  document.getElementById("cfgTrail").value = 8;
+  document.getElementById("cfgSl").value = 8;
+  document.getElementById("excludeLoss").value = "yes";
+  document.querySelectorAll("#sopList input[type=checkbox]").forEach(el => { el.checked = false; });
+  setMarket("全部", true);
+}
+
+// =========================================================================
+// 核心重算与顶部信号聚合
+// =========================================================================
+function recompute() {
+  const preset = WenEngine.MARKET_PRESETS[currentMarket] || WenEngine.MARKET_PRESETS["全部"];
+  document.getElementById("marketTip").innerHTML = preset.tip;
+
+  let diff = 0;
+  for (let i = 1; i <= 5; i++) {
+    const val = Number(document.getElementById("s" + i).value);
+    document.getElementById("v" + i).textContent = `${val} / 20`;
+    diff += val;
+  }
+
+  const manualChecked = document.getElementById("manualWeights").checked;
+  const manualWeights = manualChecked ? {
+    v: Number(document.getElementById("inWVal").value) || 0,
+    m: Number(document.getElementById("inWMom").value) || 0,
+    q: Number(document.getElementById("inWQual").value) || 0
+  } : null;
+
+  const opts = {
+    market: currentMarket, difficulty: diff,
+    minCap: Math.max(0, Number(document.getElementById("minCap").value) || 0),
+    minTurnover: Math.max(0, Number(document.getElementById("minTurnover").value) || 0),
+    excludeLoss: document.getElementById("excludeLoss").value === "yes",
+    topN: Math.max(1, Number(document.getElementById("topN").value) || 6),
+    totalCapital: Math.max(0, Number(document.getElementById("totalCapital").value) || 100000),
+    monthlyCashflow: Math.max(0, Number(document.getElementById("monthlyCashflow").value) || 0),
+    maxSingleWeight: Math.max(0.05, Math.min(1.0, (Number(document.getElementById("maxSingleWeight").value) || 20) / 100)),
+    maxIndustryCount: Math.max(0, Number(document.getElementById("maxIndustryCount").value) || 0),
+    manualWeights
+  };
+
+  lastResult = WenEngine.screenStocks(currentPool, opts);
+  const sigCfg = getSignalConfigFromUI();
+  simPortfolio.config = { ...simPortfolio.config, ...sigCfg };
+
+  // 为每只股票附加精确买入手数与择时信号
+  const allowOdd = document.getElementById("allowOddLot") ? document.getElementById("allowOddLot").checked : true;
+  lastResult.ranked.forEach(c => {
+    c.qty = WenEngine.calcBuyQuantity(c.amount, c.price, c.code, c.market, sigCfg.fee_rate, allowOdd);
+    c.entry = WenEngine.evaluateEntrySignal(c, diff, sigCfg);
+  });
+
+  const { regime, weights, totalFunds, actualPosPct, ranked, rejected, selectedCount } = lastResult;
+  if (!manualChecked) {
+    document.getElementById("inWVal").value = Math.round(weights.v * 100);
+    document.getElementById("inWMom").value = Math.round(weights.m * 100);
+    document.getElementById("inWQual").value = Math.round(weights.q * 100);
+  }
+
+  const badge = document.getElementById("regimeBadge");
+  badge.textContent = regime.label;
+  badge.className = "badge " + regime.cls;
+
+  const eqFunds = totalFunds * (actualPosPct / 100);
+  const cashFunds = Math.max(0, totalFunds - eqFunds);
+
+  document.getElementById("kpiDiff").textContent = `${diff} / 100`;
+  document.getElementById("kpiLowVolSub").textContent = `低波防御倾斜 ${Math.round(regime.lowVolTilt * 100)}%`;
+  document.getElementById("kpiPos").textContent = `${Math.round(regime.pos * 100)}%`;
+  document.getElementById("kpiActualPos").textContent = `实配 ${actualPosPct.toFixed(1)}%`;
+  document.getElementById("kpiEq").textContent = fmtMoney(eqFunds);
+  document.getElementById("kpiCash").textContent = fmtMoney(cashFunds);
+  document.getElementById("kpiOptMini").textContent = regime.options.active ? `建议期权预算 ${regime.options.budgetPct}%` : "常规无需买保护";
+
+  document.getElementById("wbVal").style.width = `${(weights.v * 100).toFixed(1)}%`;
+  document.getElementById("wbMom").style.width = `${(weights.m * 100).toFixed(1)}%`;
+  document.getElementById("wbQual").style.width = `${(weights.q * 100).toFixed(1)}%`;
+  document.getElementById("wValTxt").textContent = `${Math.round(weights.v * 100)}%`;
+  document.getElementById("wMomTxt").textContent = `${Math.round(weights.m * 100)}%`;
+  document.getElementById("wQualTxt").textContent = `${Math.round(weights.q * 100)}%`;
+  document.getElementById("countBadge").textContent = `入选 ${selectedCount} 只 / 候选 ${ranked.length} 只`;
+
+  renderTable();
+
+  const esc = WenEngine.escapeHTML;
+  document.getElementById("rejectedSummary").textContent = `查看被实盘风控自动剔除的标的（共 ${rejected.length} 只：小微盘 / 低流动性 / 亏损）`;
+  document.getElementById("rejectedList").innerHTML = rejected.length
+    ? rejected.map(r => `<li><code>${esc(r.code)}</code> ${esc(r.name)}（${esc(r.market)}）— ${esc(r.reason)}</li>`).join("")
+    : "<li>当前市场下无被剔除标的。</li>";
+
+  renderSimulator();
+  renderRebalance();
+  renderAnalytics();
+  renderOptions();
+  saveLocalState();
+}
+
+function renderTable() {
+  if (!lastResult) return;
+  const esc = WenEngine.escapeHTML;
+  const rows = [...lastResult.ranked];
+  const { key, asc } = sortState;
+
+  rows.sort((a, b) => {
+    const va = a[key], vb = b[key];
+    if (typeof va === "string" || typeof vb === "string") {
+      return asc ? String(va || "").localeCompare(String(vb || "")) : String(vb || "").localeCompare(String(va || ""));
+    }
+    const na = (va === null || va === undefined || isNaN(va)) ? -Infinity : Number(va);
+    const nb = (vb === null || vb === undefined || isNaN(vb)) ? -Infinity : Number(vb);
+    return asc ? na - nb : nb - na;
+  });
+
+  document.querySelectorAll("th.sortable").forEach(th => {
+    const k = th.dataset.key;
+    const baseTxt = th.textContent.replace(/ [▲▼]$/, "");
+    th.classList.toggle("sort-active", k === key);
+    th.textContent = k === key ? `${baseTxt} ${asc ? "▲" : "▼"}` : baseTxt;
+  });
+
+  const sigBadgeCls = { green: "badge-green", amber: "badge-amber", orange: "badge-orange" };
+  document.getElementById("resultBody").innerHTML = rows.map(c => {
+    const rowCls = c.action === "入选组合" ? "selected-row" : (c.action === "行业限额跳过" ? "capped-row" : "");
+    const badgeCls = c.action === "入选组合" ? "badge-green" : (c.action === "行业限额跳过" ? "badge-purple" : "badge-blue");
+    const e = c.entry;
+    const q = c.qty;
+    return `
+      <tr class="${rowCls}">
+        <td><strong>#${c.rank}</strong></td>
+        <td><span class="badge ${badgeCls}">${esc(c.action)}</span></td>
+        <td><code>${esc(c.code)}</code></td>
+        <td><strong>${esc(c.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(c.market)} · ${esc(c.industry)}</div></td>
+        <td><span class="score-pill">${c.score.toFixed(3)}</span></td>
+        <td class="${c.valZ >= 0 ? 'z-pos' : 'z-neg'}">${c.valZ >= 0 ? '+' : ''}${c.valZ.toFixed(2)}</td>
+        <td class="${c.momZ >= 0 ? 'z-pos' : 'z-neg'}">${c.momZ >= 0 ? '+' : ''}${c.momZ.toFixed(2)}</td>
+        <td class="${c.qualZ >= 0 ? 'z-pos' : 'z-neg'}">${c.qualZ >= 0 ? '+' : ''}${c.qualZ.toFixed(2)}</td>
+        <td>${c.price ? c.price.toFixed(2) : '-'}</td>
+        <td><strong>${c.totalW > 0 ? c.totalW.toFixed(2) + '%' : '-'}</strong></td>
+        <td><strong>${c.amount > 0 ? '¥' + Math.round(c.amount).toLocaleString() : '-'}</strong></td>
+        <td>${c.action === '入选组合' ? `<strong>${q.shares} 股</strong><div style="font-size:11px;color:var(--muted)">${esc(q.note)}</div>` : '-'}</td>
+        <td><span class="badge ${sigBadgeCls[e.level] || 'badge-blue'}" title="${esc(e.reason)}">${esc(e.signal)}</span><div style="font-size:11px;color:var(--muted)">买点≈${e.ref_buy_price ? e.ref_buy_price.toFixed(2) : '-'}</div></td>
+        <td style="font-size:11.5px;"><span class="z-pos">${e.tp1_price ? e.tp1_price.toFixed(2) : '-'}</span> / <span class="z-neg">${e.stop_loss_price ? e.stop_loss_price.toFixed(2) : '-'}</span></td>
+      </tr>`;
+  }).join("");
+}
+
+// =========================================================================
+// 视图 2：10 万模拟实盘与四大买卖信号中心
+// =========================================================================
+function updateSimConfig() {
+  const newInit = Math.max(1000, Number(document.getElementById("simInitCap").value) || 100000);
+  if (Object.keys(simPortfolio.positions || {}).length === 0 && (simPortfolio.trades || []).length === 0) {
+    simPortfolio.initial_capital = newInit;
+    simPortfolio.cash = newInit;
+    simPortfolio.equity_curve = [{ date: new Date().toISOString().slice(0, 10), equity: newInit, return_pct: 0 }];
+  }
+  simPortfolio.config = getSignalConfigFromUI();
+  document.getElementById("totalCapital").value = newInit;
+  recompute();
+}
+
+function resetSimPortfolio() {
+  const cap = Math.max(1000, Number(document.getElementById("simInitCap").value) || 100000);
+  simPortfolio = WenEngine.createEmptyPortfolio(cap, getSignalConfigFromUI());
+  shockStep = 0;
+  renderSimulator();
+  saveLocalState();
+}
+
+function buildSimFromCurrentPlan(useFirstBatchOnly = false) {
+  if (!lastResult) return;
+  const selected = lastResult.ranked.filter(c => c.action === "入选组合");
+  if (!selected.length) { alert("当前市场下暂无入选标的。"); return; }
+
+  // 若账户为空则按设定本金重新初始化
+  const cap = Math.max(1000, Number(document.getElementById("simInitCap").value) || 100000);
+  if (Object.keys(simPortfolio.positions || {}).length === 0 && (simPortfolio.trades || []).length === 0) {
+    simPortfolio = WenEngine.createEmptyPortfolio(cap, getSignalConfigFromUI());
+  }
+
+  let boughtCount = 0;
+  const cfg = getSignalConfigFromUI();
+  for (const c of selected) {
+    if (!c.price || c.price <= 0) continue;
+    let targetAmt = c.amount;
+    if (useFirstBatchOnly) {
+      const pct = c.entry.first_batch_pct;
+      if (pct <= 0) continue;
+      targetAmt = c.amount * (pct / 100);
+    }
+    const allowOdd = document.getElementById("allowOddLot") ? document.getElementById("allowOddLot").checked : true;
+    const q = WenEngine.calcBuyQuantity(targetAmt, c.price, c.code, c.market, cfg.fee_rate, allowOdd);
+    if (q.shares > 0) {
+      const tr = WenEngine.executeBuy(
+        simPortfolio, c.code, c.name, c.market, c.industry, c.price, q.shares,
+        useFirstBatchOnly ? `择时首仓${c.entry.first_batch_pct}%(${c.entry.signal})` : `一键组合建仓(${c.entry.signal})`,
+        c
+      );
+      if (tr) boughtCount++;
+    }
+  }
+  switchView("simulator");
+  renderSimulator();
+  saveLocalState();
+  if (boughtCount === 0) {
+    alert("未能完成建仓：可能可用现金不足一手，或当前全部标的处于「观察等待」信号。可点击「重置模拟盘」后重试。");
+  }
+}
+
+function simBuyOne(code) {
+  if (!lastResult) return;
+  const c = lastResult.ranked.find(x => x.code === code);
+  if (!c || !c.price) { alert("缺少该标的现价。"); return; }
+  const cfg = getSignalConfigFromUI();
+  const allowOdd = document.getElementById("allowOddLot") ? document.getElementById("allowOddLot").checked : true;
+  const q = WenEngine.calcBuyQuantity(c.amount > 0 ? c.amount : 15000, c.price, c.code, c.market, cfg.fee_rate, allowOdd);
+  const sh = q.shares > 0 ? q.shares : WenEngine.getLotSize(c.code, c.market);
+  const tr = WenEngine.executeBuy(simPortfolio, c.code, c.name, c.market, c.industry, c.price, sh, `单票买入(${c.entry.signal})`, c);
+  if (!tr) { alert("可用现金不足以买入 1 手。"); return; }
+  renderSimulator();
+  saveLocalState();
+}
+
+function simSellOne(code, ratio, reason) {
+  const tr = WenEngine.executeSell(simPortfolio, code, ratio, null, reason);
+  if (!tr) return;
+  renderSimulator();
+  saveLocalState();
+}
+
+function simAddOneLot(code) {
+  const pos = (simPortfolio.positions || {})[code];
+  if (!pos) return;
+  const lot = WenEngine.getLotSize(code, pos.market);
+  const tr = WenEngine.executeBuy(simPortfolio, code, pos.name, pos.market, pos.industry, pos.current_price, lot, "信号加仓1手", pos);
+  if (!tr) { alert("可用现金不足以加仓 1 手。"); return; }
+  renderSimulator();
+  saveLocalState();
+}
+
+function simUpdateManualPrice(code, newPriceVal) {
+  const pos = (simPortfolio.positions || {})[code];
+  const p = Number(newPriceVal);
+  if (!pos || !p || p <= 0) return;
+  pos.current_price = Math.round(p * 1000) / 1000;
+  pos.peak_price = Math.round(Math.max(pos.peak_price || p, p) * 1000) / 1000;
+  WenEngine.recordEquitySnapshot(simPortfolio);
+  renderSimulator();
+  saveLocalState();
+}
+
+function refreshSimWithCurrentPool() {
+  const map = {};
+  currentPool.forEach(s => { if (s.code && s.price) map[WenEngine.normalizeCode(s.code)] = s; });
+  let updated = 0;
+  for (const code of Object.keys(simPortfolio.positions || {})) {
+    const q = map[code];
+    if (q && q.price > 0) {
+      const pos = simPortfolio.positions[code];
+      pos.current_price = Math.round(q.price * 1000) / 1000;
+      pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
+      pos.pe = q.pe; pos.ret_1m = q.ret_1m; pos.ret_6m = q.ret_6m;
+      updated++;
+    }
+  }
+  WenEngine.recordEquitySnapshot(simPortfolio);
+  renderSimulator();
+  saveLocalState();
+  alert(`已按最新股票池刷新 ${updated} 只模拟持仓现价并重算买卖信号。`);
+}
+
+function simulateMarketShock(mode) {
+  const codes = Object.keys(simPortfolio.positions || {});
+  if (!codes.length) { alert("请先点击「一键全额按推荐组合建仓」后再体验行情演练！"); return; }
+  shockStep++;
+  codes.forEach((code, idx) => {
+    const pos = simPortfolio.positions[code];
+    let chg = 0;
+    if (mode === "mixed") {
+      const pattern = [0.09, -0.05, 0.16, -0.09, 0.04, -0.03];
+      chg = pattern[(idx + shockStep) % pattern.length];
+    } else {
+      chg = Number(mode) || 0;
+    }
+    const nextP = Math.max(0.1, pos.current_price * (1 + chg));
+    pos.current_price = Math.round(nextP * 1000) / 1000;
+    pos.peak_price = Math.round(Math.max(pos.peak_price || nextP, nextP) * 1000) / 1000;
+    pos.ret_1m = Math.round(((pos.ret_1m || 0) + chg * 100) * 10) / 10;
+  });
+  WenEngine.recordEquitySnapshot(simPortfolio, `T+${shockStep}`);
+  renderSimulator();
+  saveLocalState();
+}
+
+function renderSimulator() {
+  const esc = WenEngine.escapeHTML;
+  const sum = WenEngine.computePortfolioSummary(simPortfolio);
+  const selected = lastResult ? lastResult.ranked.filter(c => c.action === "入选组合") : [];
+
+  // 更新顶部全局 Signal Banner
+  const directCount = selected.filter(c => c.entry.signal === "顺风直买").length;
+  const batchCount = selected.filter(c => c.entry.signal === "分批低吸").length;
+  const waitCount = selected.filter(c => c.entry.signal === "观察等待").length;
+  document.getElementById("bannerEntryCount").textContent = `${directCount} 直买 · ${batchCount} 分批 · ${waitCount} 等待`;
+  document.getElementById("bannerEntrySub").textContent = `当前入选 ${selected.length} 只 · 建议投入 ${lastResult ? fmtMoney(lastResult.totalFunds * lastResult.actualPosPct / 100) : "-"}`;
+  document.getElementById("bannerTpCount").textContent = `${sum.signals_summary.take_profit} 只触发`;
+  document.getElementById("bannerSlCount").textContent = `${sum.signals_summary.stop_loss} 止损 / ${sum.signals_summary.stabilize} 止跌`;
+  const retSign = sum.total_return_pct >= 0 ? "+" : "";
+  document.getElementById("bannerSimRet").textContent = `¥${Math.round(sum.total_equity).toLocaleString()} (${retSign}${sum.total_return_pct.toFixed(2)}%)`;
+  document.getElementById("bannerSimRet").style.color = sum.total_pnl >= 0 ? "var(--green)" : "var(--red)";
+  document.getElementById("bannerSimSub").textContent = sum.positions.length
+    ? `持仓 ${sum.positions.length} 只 · 浮盈 ${sum.unrealized_pnl >= 0 ? "+" : ""}¥${Math.round(sum.unrealized_pnl).toLocaleString()} · 现金 ¥${Math.round(sum.cash).toLocaleString()}`
+    : "尚未建仓，点此进入 10 万模拟实盘一键买入";
+
+  // 视图二 KPI
+  document.getElementById("simTotalEq").textContent = "¥" + Math.round(sum.total_equity).toLocaleString();
+  document.getElementById("simPosPctSub").textContent = `当前股票仓位 ${sum.position_pct}%（市值 ¥${Math.round(sum.market_value).toLocaleString()}）`;
+  const pnlEl = document.getElementById("simTotalPnl");
+  pnlEl.textContent = `${sum.total_pnl >= 0 ? "+" : ""}¥${Math.round(sum.total_pnl).toLocaleString()} (${retSign}${sum.total_return_pct.toFixed(2)}%)`;
+  pnlEl.style.color = sum.total_pnl >= 0 ? "var(--green)" : "var(--red)";
+  document.getElementById("simFeeSub").textContent = `累计预估交易成本 ¥${sum.total_fees.toFixed(1)}`;
+  const uEl = document.getElementById("simUnrealPnl");
+  uEl.textContent = `${sum.unrealized_pnl >= 0 ? "+" : ""}¥${Math.round(sum.unrealized_pnl).toLocaleString()}`;
+  uEl.style.color = sum.unrealized_pnl >= 0 ? "var(--green)" : "var(--red)";
+  document.getElementById("simRealPnlSub").textContent = `已实现盈亏 ${sum.realized_pnl >= 0 ? "+" : ""}¥${Math.round(sum.realized_pnl).toLocaleString()}`;
+  document.getElementById("simCashVal").textContent = "¥" + Math.round(sum.cash).toLocaleString();
+  document.getElementById("simStatsSub").textContent = `已平仓 ${sum.sell_count} 笔 · 胜率 ${sum.win_rate_pct}% · 最大回撤 ${sum.max_drawdown_pct}%`;
+  document.getElementById("simHoldCountBadge").textContent = `持仓 ${sum.positions.length} 只`;
+
+  // 模拟账户净值 SVG 曲线
+  const curve = simPortfolio.equity_curve || [{ date: "初始", equity: sum.initial_capital }];
+  const eqArr = curve.map(p => p.equity);
+  const baseArr = curve.map(() => sum.initial_capital);
+  const lblArr = curve.map(p => p.date);
+  document.getElementById("simEquitySvg").innerHTML = renderDualLineSVG(
+    eqArr.length >= 2 ? eqArr : [sum.initial_capital, sum.total_equity],
+    baseArr.length >= 2 ? baseArr : [sum.initial_capital, sum.initial_capital],
+    lblArr.length >= 2 ? lblArr : ["建仓前", "当前"],
+    sum.total_pnl >= 0 ? "#10b981" : "#ef4444", "#93a4c3", v => (v / 10000).toFixed(2) + "万"
+  );
+
+  // 实时信号提醒流
+  const alerts = [];
+  sum.positions.forEach(p => {
+    if (p.category !== "hold") {
+      const cls = p.level === "red" ? "badge-red" : (p.level === "green" ? "badge-green" : (p.level === "amber" ? "badge-amber" : "badge-blue"));
+      alerts.push(`<div style="padding:7px 0; border-bottom:1px solid var(--border);"><span class="badge ${cls}">${esc(p.signal)}</span> <strong>${esc(p.code)} ${esc(p.name)}</strong>（盈亏 ${p.pnl_pct >= 0 ? "+" : ""}${p.pnl_pct}%）：${esc(p.action_hint)}</div>`);
+    }
+  });
+  selected.forEach(c => {
+    if (!simPortfolio.positions[c.code]) {
+      const cls = c.entry.level === "green" ? "badge-green" : (c.entry.level === "amber" ? "badge-amber" : "badge-orange");
+      alerts.push(`<div style="padding:7px 0; border-bottom:1px solid var(--border);"><span class="badge ${cls}">买进·${esc(c.entry.signal)}</span> <strong>${esc(c.code)} ${esc(c.name)}</strong> 建议 ${c.qty.shares}股（买点≈¥${c.entry.ref_buy_price}）：${esc(c.entry.reason)}</div>`);
+    }
+  });
+  document.getElementById("simAlertsFeed").innerHTML = alerts.length
+    ? alerts.join("")
+    : `<div style="color:var(--muted); padding:20px 0; text-align:center;">当前全部持仓运行平稳，无紧急止盈/止损触发。</div>`;
+
+  // 持仓监控表
+  const badgeMap = { red: "badge-red", green: "badge-green", amber: "badge-amber", blue: "badge-blue", muted: "badge-muted" };
+  document.getElementById("simPositionsBody").innerHTML = sum.positions.length
+    ? sum.positions.map(p => {
+        const rCls = p.category === "stop_loss" ? "alert-red-row" : (p.category === "take_profit" ? "alert-green-row" : "");
+        return `
+          <tr class="${rCls}">
+            <td><code>${esc(p.code)}</code></td>
+            <td><strong>${esc(p.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(p.market)} · ${esc(p.buy_date || "")}</div></td>
+            <td><strong>${p.shares}</strong></td>
+            <td>${p.avg_cost.toFixed(2)}</td>
+            <td><input type="number" step="0.01" class="inline-input" value="${p.current_price.toFixed(2)}" onchange="simUpdateManualPrice('${esc(p.code)}', this.value)" /></td>
+            <td style="color:var(--muted)">${p.peak_price.toFixed(2)}</td>
+            <td>¥${Math.round(p.market_value).toLocaleString()}</td>
+            <td class="${p.pnl_amount >= 0 ? 'z-pos' : 'z-neg'}">${p.pnl_amount >= 0 ? '+' : ''}¥${Math.round(p.pnl_amount).toLocaleString()}<div style="font-size:11px">${p.pnl_pct >= 0 ? '+' : ''}${p.pnl_pct.toFixed(2)}%</div></td>
+            <td style="font-size:11.5px; color:#34d399">${p.tp1_price.toFixed(2)} / ${p.tp2_price.toFixed(2)}</td>
+            <td style="font-size:11.5px; color:#f87171">${p.stop_loss_price.toFixed(2)} / <span style="color:#fbbf24">${p.trailing_stop_price.toFixed(2)}</span></td>
+            <td><span class="badge ${badgeMap[p.level] || 'badge-muted'}" title="${esc(p.action_hint)}">${esc(p.signal)}</span></td>
+            <td>
+              <button class="btn btn-sm btn-green" onclick="simSellOne('${esc(p.code)}', 0.5, '止盈减半')">卖一半</button>
+              <button class="btn btn-sm btn-red" onclick="simSellOne('${esc(p.code)}', 1.0, '${esc(p.signal)}清仓')">全清</button>
+              <button class="btn btn-sm" onclick="simAddOneLot('${esc(p.code)}')">+1手</button>
+            </td>
+          </tr>`;
+      }).join("")
+    : `<tr><td colspan="12" style="text-align:center; color:var(--muted); padding:22px;">模拟盘暂未建仓 — 点击上方「一键全额按推荐组合建仓」或下方单票「买入」即可开始 10 万模拟实盘。</td></tr>`;
+
+  // 推荐建仓组合表
+  const planTotalCost = selected.reduce((acc, c) => acc + c.qty.total_cash_needed, 0);
+  document.getElementById("simPlanBudgetBadge").textContent = `预计实付 ¥${Math.round(planTotalCost).toLocaleString()} · 现金留存 ¥${Math.max(0, Math.round((lastResult ? lastResult.totalFunds : 100000) - planTotalCost)).toLocaleString()}`;
+  const eCls = { green: "badge-green", amber: "badge-amber", orange: "badge-orange" };
+  document.getElementById("simPlanBody").innerHTML = selected.map(c => `
+    <tr>
+      <td><code>${esc(c.code)}</code></td>
+      <td><strong>${esc(c.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(c.market)} · ${esc(c.industry)}</div></td>
+      <td>${c.price ? c.price.toFixed(2) : '-'}</td>
+      <td>¥${Math.round(c.amount).toLocaleString()}</td>
+      <td>${c.qty.lot_size}股</td>
+      <td><strong>${c.qty.shares} 股</strong><div style="font-size:11px;color:var(--muted)">${esc(c.qty.note)}</div></td>
+      <td>¥${Math.round(c.qty.total_cash_needed).toLocaleString()}</td>
+      <td><span class="badge ${eCls[c.entry.level] || 'badge-blue'}">${esc(c.entry.signal)}</span></td>
+      <td>¥${c.entry.ref_buy_price ? c.entry.ref_buy_price.toFixed(2) : '-'}<div style="font-size:11px;color:var(--muted)">首仓 ${c.entry.first_batch_pct}%</div></td>
+      <td style="white-space:normal; min-width:220px; font-size:11.8px; color:var(--muted); text-align:left;">${esc(c.entry.reason)}（止盈¥${c.entry.tp1_price} / 止损¥${c.entry.stop_loss_price}）</td>
+      <td><button class="btn btn-sm btn-primary" onclick="simBuyOne('${esc(c.code)}')">模拟买入</button></td>
+    </tr>
+  `).join("");
+
+  // 交易流水表
+  const trades = [...(simPortfolio.trades || [])].reverse();
+  document.getElementById("simTradesBody").innerHTML = trades.length
+    ? trades.map(t => `
+      <tr>
+        <td style="color:var(--muted)">${esc(t.time)}</td>
+        <td><span class="badge ${t.side === 'BUY' ? 'badge-blue' : 'badge-amber'}">${t.side === 'BUY' ? '买入' : '卖出'}</span></td>
+        <td><code>${esc(t.code)}</code></td>
+        <td><strong>${esc(t.name)}</strong></td>
+        <td>${Number(t.price).toFixed(2)}</td>
+        <td>${t.shares}</td>
+        <td>¥${Math.round(t.amount).toLocaleString()}</td>
+        <td style="color:var(--muted)">¥${Number(t.fee).toFixed(1)}</td>
+        <td class="${t.realized_pnl > 0 ? 'z-pos' : (t.realized_pnl < 0 ? 'z-neg' : '')}">${t.side === 'SELL' ? (t.realized_pnl >= 0 ? '+' : '') + '¥' + Math.round(t.realized_pnl).toLocaleString() : '-'}</td>
+        <td style="color:var(--muted); text-align:left;">${esc(t.reason)}</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="10" style="text-align:center; color:var(--muted); padding:16px;">暂无模拟成交记录。</td></tr>`;
+}
+
+// =========================================================================
+// 视图 3：外部券商持仓对比与调仓指令
+// =========================================================================
+function renderHoldingsEditor() {
+  const esc = WenEngine.escapeHTML;
+  document.getElementById("holdingsBody").innerHTML = currentHoldings.map((h, i) => `
+    <tr>
+      <td><input class="inline-input-txt" value="${esc(h.code)}" onchange="updateHolding(${i}, 'code', this.value)" /></td>
+      <td><input class="inline-input-txt" value="${esc(h.name)}" onchange="updateHolding(${i}, 'name', this.value)" /></td>
+      <td><select class="inline-input-txt" style="width:74px" onchange="updateHolding(${i}, 'market', this.value)">${["港股","A股","美股"].map(m => `<option value="${m}" ${h.market === m ? "selected" : ""}>${m}</option>`).join("")}</select></td>
+      <td><input type="number" class="inline-input" value="${h.shares}" onchange="updateHolding(${i}, 'shares', this.value)" /></td>
+      <td><input type="number" class="inline-input" step="0.01" value="${h.price}" onchange="updateHolding(${i}, 'price', this.value)" /></td>
+      <td><input type="number" class="inline-input" value="${Math.round(h.current_value)}" onchange="updateHolding(${i}, 'current_value', this.value)" /></td>
+      <td><button class="btn btn-sm" onclick="removeHolding(${i})">删除</button></td>
+    </tr>
+  `).join("");
+}
+
+function updateHolding(idx, field, val) {
+  const h = currentHoldings[idx];
+  if (!h) return;
+  if (field === "code") { h.code = WenEngine.normalizeCode(val); h.market = WenEngine.inferMarket(h.code, h.market); }
+  else if (field === "name" || field === "market") h[field] = val;
+  else if (field === "shares" || field === "price") {
+    h[field] = Math.max(0, Number(val) || 0);
+    if (h.shares > 0 && h.price > 0) h.current_value = Math.round(h.shares * h.price * 100) / 100;
+  } else if (field === "current_value") h.current_value = Math.max(0, Number(val) || 0);
+  renderRebalance(); saveLocalState();
+}
+
+function addEmptyHolding() { currentHoldings.push({ code: "", name: "", market: "港股", shares: 0, price: 0, current_value: 0 }); renderRebalance(); }
+function removeHolding(idx) { currentHoldings.splice(idx, 1); renderRebalance(); saveLocalState(); }
+function loadSampleHoldings() { currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS)); renderRebalance(); saveLocalState(); }
+
+function renderRebalance() {
+  renderHoldingsEditor();
+  if (!lastResult) return;
+  const esc = WenEngine.escapeHTML;
+  const minTh = Math.max(0, Number(document.getElementById("minTradeThreshold").value) || 500);
+  lastOrders = WenEngine.buildRebalancePlan(lastResult.ranked, currentHoldings, minTh);
+
+  let currSum = 0, tgtSum = 0, sellSum = 0, buySum = 0;
+  for (const o of lastOrders) {
+    currSum += o.current_value; tgtSum += o.target_value;
+    if (o.operation === "清仓卖出" || o.operation === "减仓调降") sellSum += Math.abs(o.delta_amount);
+    if (o.operation === "新建买入" || o.operation === "加仓增持") buySum += Math.abs(o.delta_amount);
+  }
+  document.getElementById("rebCurrTotal").textContent = "¥" + Math.round(currSum).toLocaleString();
+  document.getElementById("rebTgtTotal").textContent = "¥" + Math.round(tgtSum).toLocaleString();
+  document.getElementById("rebSellTotal").textContent = "¥" + Math.round(sellSum).toLocaleString();
+  document.getElementById("rebBuyTotal").textContent = "¥" + Math.round(buySum).toLocaleString();
+
+  const opBadge = { "清仓卖出": "badge-red", "减仓调降": "badge-amber", "新建买入": "badge-green", "加仓增持": "badge-blue", "维持不动": "badge-purple" };
+  document.getElementById("rebalanceOrdersBody").innerHTML = lastOrders.map(o => `
+    <tr>
+      <td><span class="badge ${opBadge[o.operation] || 'badge-blue'}">${esc(o.operation)}</span></td>
+      <td><code>${esc(o.code)}</code></td>
+      <td><strong>${esc(o.name)}</strong></td>
+      <td>${esc(o.market)}</td>
+      <td>¥${Math.round(o.current_value).toLocaleString()}</td>
+      <td>¥${Math.round(o.target_value).toLocaleString()}</td>
+      <td class="${o.delta_amount >= 0 ? 'z-pos' : 'z-neg'}">${o.delta_amount >= 0 ? '+' : ''}¥${Math.round(o.delta_amount).toLocaleString()}</td>
+      <td>${o.price === "" ? "-" : o.price}</td>
+      <td><strong>${o.est_shares === "" ? "-" : (o.est_shares > 0 ? "+" + o.est_shares : o.est_shares)}</strong></td>
+      <td style="color:var(--muted)">${esc(o.note)}</td>
+    </tr>
+  `).join("");
+}
+
+// =========================================================================
+// 视图 4：组合体检与原生 SVG 回测曲线
+// =========================================================================
+function renderAnalytics() {
+  if (!lastResult) return;
+  const esc = WenEngine.escapeHTML;
+  const selected = lastResult.ranked.filter(c => c.action === "入选组合");
+
+  const indWeight = {}; let totalW = 0;
+  selected.forEach(c => { const ind = c.industry || "其他"; indWeight[ind] = (indWeight[ind] || 0) + c.totalW; totalW += c.totalW; });
+  const indEntries = Object.entries(indWeight).sort((a, b) => b[1] - a[1]);
+  document.getElementById("indCountBadge").textContent = `覆盖 ${indEntries.length} 个行业`;
+  document.getElementById("industryChart").innerHTML = indEntries.length
+    ? indEntries.map(([ind, w]) => `<div class="bar-row"><div class="bar-label" title="${esc(ind)}">${esc(ind)}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, totalW > 0 ? w / totalW * 100 : 0).toFixed(1)}%; background:#3b82f6;"></div></div><div class="bar-val">${w.toFixed(1)}%</div></div>`).join("")
+    : `<div style="color:var(--muted); font-size:13px;">暂无入选标的</div>`;
+
+  const avg = fn => selected.length ? selected.reduce((a, c) => a + fn(c), 0) / selected.length : 0;
+  const exposures = [
+    { name: "价值腿 Z", val: avg(c => c.valZ), color: "#10b981" },
+    { name: "残差动量 Z", val: avg(c => c.momZ), color: "#3b82f6" },
+    { name: "质量腿 Z", val: avg(c => c.qualZ), color: "#8b5cf6" },
+    { name: "低波防御 Z", val: avg(c => c.lowVolZ), color: "#f59e0b" },
+    { name: "综合得分", val: avg(c => c.score), color: "#06b6d4" }
+  ];
+  document.getElementById("factorExposureChart").innerHTML = exposures.map(ex => `<div class="bar-row"><div class="bar-label">${ex.name}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.abs(ex.val) / 2.0 * 100).toFixed(1)}%; background:${ex.val >= 0 ? ex.color : '#ef4444'};"></div></div><div class="bar-val ${ex.val >= 0 ? 'z-pos' : 'z-neg'}">${ex.val >= 0 ? '+' : ''}${ex.val.toFixed(2)}</div></div>`).join("");
+
+  const m = currentBacktest.metrics;
+  document.getElementById("btKpiGrid").innerHTML = `
+    <div class="kpi"><div class="kpi-label">年化收益 (CAGR)</div><div class="kpi-val" style="color:var(--green)">${m.cagr_pct >= 0 ? '+' : ''}${m.cagr_pct}%</div><div class="kpi-sub">基准 ${m.bench_cagr_pct}% · Alpha ${m.alpha_annual_pct >= 0 ? '+' : ''}${m.alpha_annual_pct}%</div></div>
+    <div class="kpi"><div class="kpi-label">最大回撤 (MDD)</div><div class="kpi-val" style="color:var(--accent)">${m.max_drawdown_pct}%</div><div class="kpi-sub">基准 ${m.bench_max_drawdown_pct}% · 压缩 ${m.drawdown_reduction_pct}%</div></div>
+    <div class="kpi"><div class="kpi-label">夏普 / 卡玛比率</div><div class="kpi-val">${m.sharpe} / ${m.calmar}</div><div class="kpi-sub">年化波动率 ${m.vol_annual_pct}%（基准 ${m.bench_vol_annual_pct}%）</div></div>
+    <div class="kpi"><div class="kpi-label">月度胜率 / 换手</div><div class="kpi-val">${m.monthly_win_rate_pct}%</div><div class="kpi-sub">跑赢基准 ${m.beat_bench_rate_pct}% · 月均换手 ${m.avg_monthly_turnover_pct}%</div></div>
+  `;
+  document.getElementById("navSvgBox").innerHTML = renderDualLineSVG(m.nav_curve, m.bench_nav_curve, currentBacktest.months_labels, "#10b981", "#93a4c3", v => v.toFixed(2));
+  document.getElementById("ddSvgBox").innerHTML = renderDualLineSVG(m.drawdown_curve, m.bench_drawdown_curve, currentBacktest.months_labels, "#3b82f6", "#ef4444", v => v.toFixed(0) + "%");
+}
+
+function renderDualLineSVG(s1, s2, labels, c1, c2, fmtY) {
+  const W = 560, H = 205, padL = 48, padR = 14, padT = 14, padB = 26;
+  const all = [...s1, ...s2];
+  let minV = Math.min(...all), maxV = Math.max(...all);
+  if (Math.abs(maxV - minV) < 1e-6) { maxV += 1; minV -= 1; }
+  const span = maxV - minV;
+  minV -= span * 0.08; maxV += span * 0.08;
+  const n = Math.max(s1.length, 2);
+  const x = i => padL + (i / (n - 1)) * (W - padL - padR);
+  const y = v => padT + (1 - (v - minV) / (maxV - minV)) * (H - padT - padB);
+  const pathOf = arr => arr.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map(t => {
+    const val = minV + t * (maxV - minV), yy = y(val).toFixed(1);
+    return `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#263452" stroke-dasharray="3,3" /><text x="${padL - 6}" y="${Number(yy) + 3}" fill="#93a4c3" font-size="10" text-anchor="end">${fmtY(val)}</text>`;
+  }).join("");
+  const step = Math.max(1, Math.floor((n - 1) / 5));
+  const xLabels = [];
+  for (let i = 0; i < n; i += step) xLabels.push(`<text x="${x(i).toFixed(1)}" y="${H - 6}" fill="#93a4c3" font-size="10" text-anchor="middle">${WenEngine.escapeHTML((labels && labels[i]) || String(i))}</text>`);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">${gridLines}<path d="${pathOf(s2)}" fill="none" stroke="${c2}" stroke-width="1.7" stroke-dasharray="4,3" /><path d="${pathOf(s1)}" fill="none" stroke="${c1}" stroke-width="2.4" />${xLabels.join("")}</svg>`;
+}
+
+// =========================================================================
+// 视图 5：期权风控参谋
+// =========================================================================
+function renderOptions() {
+  if (!lastResult) return;
+  const { regime, totalFunds, actualPosPct } = lastResult;
+  const diff = getDiffScore();
+  const opt = regime.options;
+  const budgetAmt = totalFunds * (opt.budgetPct / 100);
+  const cashBuf = Math.max(0, totalFunds * (1 - actualPosPct / 100) - budgetAmt);
+
+  const badge = document.getElementById("optStatusBadge");
+  badge.textContent = opt.active ? "已激活期权风控建议" : "低/中低难度常规期";
+  badge.className = "badge " + (opt.level === "danger" ? "badge-red" : (opt.level === "warn" ? "badge-amber" : "badge-green"));
+
+  const box = document.getElementById("optionsAdviceBox");
+  box.className = "opt-box " + (opt.level === "danger" ? "danger" : (opt.level === "warn" ? "warn" : ""));
+  box.innerHTML = `<div style="font-weight:700; margin-bottom:6px;">当前期权风控建议：${WenEngine.escapeHTML(opt.strategy)}</div><div style="font-size:13px; color:var(--muted);">${WenEngine.escapeHTML(opt.detail)}</div>`;
+
+  document.getElementById("optDiffVal").textContent = `${diff} / 100`;
+  document.getElementById("optRegimeVal").textContent = regime.label;
+  document.getElementById("optBudgetPct").textContent = `${opt.budgetPct.toFixed(2)}%`;
+  document.getElementById("optBudgetAmt").textContent = "¥" + Math.round(budgetAmt).toLocaleString();
+  document.getElementById("optCashBuf").textContent = "¥" + Math.round(cashBuf).toLocaleString();
+}
+
+// =========================================================================
+// 文件导入导出 & 线上自动加载实盘数据
+// =========================================================================
+function readTextAutoEncoding(file, callback) {
+  const r1 = new FileReader();
+  r1.onload = e => {
+    const txt = e.target.result;
+    if (txt.includes("\uFFFD")) { const r2 = new FileReader(); r2.onload = e2 => callback(e2.target.result); r2.readAsText(file, "GBK"); }
+    else callback(txt);
+  };
+  r1.readAsText(file, "UTF-8");
+}
+
+function handlePoolFileSelect(evt) { const f = evt.target.files[0]; if (f) loadPoolFile(f); evt.target.value = ""; }
+function loadPoolFile(file) {
+  readTextAutoEncoding(file, text => {
+    const rows = WenEngine.parseStockPoolCSV(text);
+    if (!rows.length) { alert("未能解析出有效股票数据。"); return; }
+    currentPool = rows;
+    const b = document.getElementById("dataSourceBadge");
+    b.textContent = `已导入：${file.name}（${rows.length}只）`;
+    b.className = "badge badge-green";
+    recompute();
+  });
+}
+
+function handleHoldingsFileSelect(evt) {
+  const f = evt.target.files[0]; if (!f) return;
+  readTextAutoEncoding(f, text => {
+    const rows = WenEngine.parseHoldingsCSV(text);
+    if (!rows.length) { alert("未能解析出持仓记录。"); return; }
+    currentHoldings = rows; renderRebalance(); saveLocalState();
+  });
+  evt.target.value = "";
+}
+
+function handleSnapshotSelect(evt) {
+  const f = evt.target.files[0]; if (!f) return;
+  readTextAutoEncoding(f, text => {
+    try { applySnapshotObject(JSON.parse(text), true); }
+    catch (e) { alert("无法解析宏观快照 JSON。"); }
+  });
+  evt.target.value = "";
+}
+
+function applySnapshotObject(snap, showAlert = false) {
+  const bMap = snap.benchmarks || {};
+  const key = currentMarket === "全部" ? (bMap["港股"] ? "港股" : Object.keys(bMap)[0]) : currentMarket;
+  const b = bMap[key];
+  if (!b) return;
+  if (b.slider1_vol_score !== undefined) document.getElementById("s1").value = b.slider1_vol_score;
+  if (b.slider2_trend_score !== undefined) document.getElementById("s2").value = b.slider2_trend_score;
+  recompute();
+  if (showAlert) alert(`已应用 ${key}(${b.name || ""}) 客观指标：波动=${b.slider1_vol_score}/20，均线=${b.slider2_trend_score}/20。`);
+}
+
+function handleBacktestFileSelect(evt) {
+  const f = evt.target.files[0]; if (!f) return;
+  readTextAutoEncoding(f, text => {
+    try {
+      const obj = JSON.parse(text);
+      if (!obj.metrics || !obj.metrics.nav_curve) throw new Error("bad");
+      currentBacktest = obj;
+      const b = document.getElementById("btSourceBadge");
+      b.textContent = `已导入：${obj.title || f.name}`; b.className = "badge badge-green";
+      renderAnalytics();
+    } catch (e) { alert("无效的回测 JSON 文件。"); }
+  });
+  evt.target.value = "";
+}
+
+function handleLedgerImport(evt) {
+  const f = evt.target.files[0]; if (!f) return;
+  readTextAutoEncoding(f, text => {
+    try {
+      const obj = JSON.parse(text);
+      if (!obj.initial_capital) throw new Error("bad");
+      simPortfolio = obj;
+      document.getElementById("simInitCap").value = obj.initial_capital;
+      renderSimulator(); saveLocalState();
+    } catch (e) { alert("无效的模拟账本 JSON 文件。"); }
+  });
+  evt.target.value = "";
+}
+
+function downloadTemplateCSV() {
+  const esc = WenEngine.csvEscape;
+  const header = "股票代码,股票名称,市场,行业,最新价,总市值_亿,日均成交额_万,PE_TTM,PB,股息回购率_%,ROE_%,资产负债率_%,残差动量得分,近6月涨幅_%,近1月涨幅_%,年化波动率_%";
+  const body = SAMPLE_DATA.map(s => [s.code,s.name,s.market,s.industry,s.price,s.mkt_cap,s.turnover,s.pe,s.pb,s.sh_yield,s.roe,s.debt,s.res_mom,s.ret_6m,s.ret_1m,s.vol].map(esc).join(",")).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任选股_标准模板.csv", "text/csv;charset=utf-8;");
+}
+
+function exportResultCSV() {
+  if (!lastResult) return;
+  const esc = WenEngine.csvEscape;
+  const header = "排名,状态,代码,名称,市场,行业,综合分,现价,总仓占比_%,目标金额,建议买入股数,择时信号,参考买点,一档止盈,硬止损";
+  const body = lastResult.ranked.map(c => [c.rank,c.action,c.code,c.name,c.market,c.industry,c.score.toFixed(3),c.price ?? "",c.totalW.toFixed(2),Math.round(c.amount),c.qty.shares,c.entry.signal,c.entry.ref_buy_price,c.entry.tp1_price,c.entry.stop_loss_price].map(esc).join(",")).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任多因子_目标组合与买卖信号.csv", "text/csv;charset=utf-8;");
+}
+
+function exportRebalanceCSV() {
+  const esc = WenEngine.csvEscape;
+  const header = "执行动作,代码,名称,市场,当前市值,目标市值,调仓差额,现价,参考买卖股数,执行备注";
+  const body = lastOrders.map(o => [o.operation,o.code,o.name,o.market,o.current_value,o.target_value,o.delta_amount,o.price,o.est_shares,o.note].map(esc).join(",")).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任多因子_调仓执行单.csv", "text/csv;charset=utf-8;");
+}
+
+function exportSimTradesCSV() {
+  const esc = WenEngine.csvEscape;
+  const header = "成交时间,方向,代码,名称,市场,成交价,股数,成交金额,手续费,已实现盈亏,触发原因";
+  const body = (simPortfolio.trades || []).map(t => [t.time,t.side,t.code,t.name,t.market,t.price,t.shares,t.amount,t.fee,t.realized_pnl,t.reason].map(esc).join(",")).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任_10万模拟盘交易流水.csv", "text/csv;charset=utf-8;");
+}
+
+function exportSimLedgerJSON() {
+  triggerDownload(JSON.stringify(simPortfolio, null, 2), "sim_portfolio.json", "application/json;charset=utf-8;");
+}
+
+function triggerDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// 线上 GitHub Pages 自动加载同目录 live_stock_pool.csv 与 market_snapshot.json
+async function tryAutoLoadLiveData() {
+  const badge = document.getElementById("dataSourceBadge");
+  if (location.protocol === "file:") {
+    badge.textContent = `本地模式：内置最新快照（${SAMPLE_DATA.length}只）`;
+    badge.className = "badge badge-amber";
+    return;
+  }
+  try {
+    const resp = await fetch("./live_stock_pool.csv", { cache: "no-cache" });
+    if (resp.ok) {
+      const txt = await resp.text();
+      const rows = WenEngine.parseStockPoolCSV(txt);
+      if (rows.length > 0) {
+        currentPool = rows;
+        let genTime = "";
+        try {
+          const sResp = await fetch("./market_snapshot.json", { cache: "no-cache" });
+          if (sResp.ok) {
+            const snap = await sResp.json();
+            genTime = snap.generated_at ? ` · ${snap.generated_at.slice(0, 10)}` : "";
+            // 仅在无本地自定义记录时自动填入客观难度
+            if (!localStorage.getItem(STORAGE_KEY)) applySnapshotObject(snap, false);
+          }
+        } catch (e) {}
+        badge.textContent = `线上实盘池（${rows.length}只${genTime}）`;
+        badge.className = "badge badge-green";
+        recompute();
+        return;
+      }
+    }
+  } catch (e) {}
+  badge.textContent = `内置最新快照（${SAMPLE_DATA.length}只）`;
+  badge.className = "badge badge-amber";
+}
+
+const dz = document.getElementById("dropZone");
+if (dz) {
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer.files[0]) loadPoolFile(e.dataTransfer.files[0]); });
+}
+
+restoreLocalState();
+recompute();
+tryAutoLoadLiveData();
+</script>
+</body>
+</html>

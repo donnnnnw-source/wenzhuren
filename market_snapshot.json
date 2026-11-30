@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-11-30T19:06:02",
+  "mode": "live",
+  "count": 45,
+  "failed_count": 0,
+  "failed_codes": [],
+  "benchmarks": {
+    "港股": {
+      "name": "恒生指数",
+      "monthly_points": 36,
+      "last_close": 22902.43,
+      "ma60": 23985.38,
+      "ma200": 24982.9,
+      "vol_20d_pct": 23.37,
+      "above_ma60": false,
+      "above_ma200": false,
+      "slider1_vol_score": 11,
+      "slider2_trend_score": 18
+    },
+    "A股": {
+      "name": "沪深300",
+      "monthly_points": 36,
+      "last_close": 4114.32,
+      "ma60": 4233.76,
+      "ma200": 4578.66,
+      "vol_20d_pct": 20.47,
+      "above_ma60": false,
+      "above_ma200": false,
+      "slider1_vol_score": 9,
+      "slider2_trend_score": 18
+    },
+    "美股": {
+      "name": "标普500",
+      "monthly_points": 36,
+      "last_close": 7297.49,
+      "ma60": 7603.44,
+      "ma200": 7354.27,
+      "vol_20d_pct": 32.44,
+      "above_ma60": false,
+      "above_ma200": false,
+      "slider1_vol_score": 18,
+      "slider2_trend_score": 18
+    }
+  }
+}
