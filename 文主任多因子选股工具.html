@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>多因子选股与 10 万模拟实盘信号工作台</title>
+<title>多因子选股与模拟实盘信号工作台</title>
 <style>
   :root {
     --bg: #0b101b;
@@ -231,9 +231,9 @@
 <div class="container">
   <header>
     <div>
-      <h1>多因子选股与 10 万模拟实盘信号工作台</h1>
+      <h1>多因子选股与模拟实盘信号工作台</h1>
       <div class="subtitle">
-        市场操作难度控仓 · Value &amp; Momentum Everywhere · 10万模拟实盘建仓手数 · 择时买进 / 止盈 / 移动止盈 / 止损 / 止跌企稳提醒 · 模拟收益净值追踪
+        市场操作难度控仓 · Value &amp; Momentum Everywhere · 模拟实盘建仓手数（默认 20 万对齐同花顺模拟盘） · 择时买进 / 止盈 / 移动止盈 / 止损 / 止跌企稳提醒 · 模拟收益净值追踪
       </div>
     </div>
     <div class="toolbar">
@@ -261,16 +261,16 @@
       <div class="sig-sub" id="bannerSlSub">-8%硬止损预警 · 估值回调企稳提示</div>
     </div>
     <div class="sig-card blue" style="cursor:pointer" onclick="switchView('simulator')">
-      <div class="sig-title">10万模拟盘实时总收益（点击进入）</div>
-      <div class="sig-count" id="bannerSimRet">¥100,000 (+0.00%)</div>
-      <div class="sig-sub" id="bannerSimSub">尚未建仓，点此一键模拟买入</div>
+      <div class="sig-title">20万模拟盘实时总收益（点击进入）</div>
+      <div class="sig-count" id="bannerSimRet">¥200,000 (+0.00%)</div>
+      <div class="sig-sub" id="bannerSimSub">点击查看 6 只 A 股实时持仓与买卖信号</div>
     </div>
   </div>
 
   <!-- 顶层工作台切换 -->
   <div class="nav-tabs" id="mainNav">
     <div class="nav-tab active" data-view="screener" onclick="switchView('screener')">一、选股与动态风控</div>
-    <div class="nav-tab" data-view="simulator" onclick="switchView('simulator')">二、10万模拟实盘与买卖信号</div>
+    <div class="nav-tab" data-view="simulator" onclick="switchView('simulator')">二、20万模拟实盘与买卖信号</div>
     <div class="nav-tab" data-view="rebalance" onclick="switchView('rebalance')">三、实盘持仓对比调仓单</div>
     <div class="nav-tab" data-view="analytics" onclick="switchView('analytics')">四、组合体检与回测曲线</div>
     <div class="nav-tab" data-view="options" onclick="switchView('options')">五、期权风控与月度 SOP</div>
@@ -325,7 +325,7 @@
 
       <div class="card">
         <h2>
-          <span>动态仓位、因子权重与实盘约束（默认 10 万本金）</span>
+          <span>动态仓位、因子权重与实盘约束（默认 20 万本金）</span>
           <label style="font-size:12px; color:var(--muted); font-weight:400;">
             <input type="checkbox" id="manualWeights" onchange="toggleManualWeights()" /> 手动覆盖因子权重
           </label>
@@ -361,7 +361,7 @@
           <div class="field"><label>组合只数（Top N）</label><input type="number" id="topN" value="6" min="1" max="30" oninput="recompute()" /></div>
           <div class="field"><label>单票总仓上限 (%)</label><input type="number" id="maxSingleWeight" value="20" min="5" max="100" oninput="recompute()" /></div>
           <div class="field"><label>单行业最多只数</label><input type="number" id="maxIndustryCount" value="2" min="0" max="20" oninput="recompute()" /></div>
-          <div class="field"><label>模拟本金 / 账户资金</label><input type="number" id="totalCapital" value="100000" min="1000" step="10000" oninput="recompute()" /></div>
+          <div class="field"><label>模拟本金 / 账户资金</label><input type="number" id="totalCapital" value="200000" min="1000" step="10000" oninput="recompute()" /></div>
           <div class="field"><label>本月新增现金流</label><input type="number" id="monthlyCashflow" value="0" min="0" step="1000" oninput="recompute()" /></div>
           <div class="field">
             <label>亏损/负净资产</label>
@@ -431,7 +431,7 @@
     <!-- 信号阈值配置 + 账户快捷操作 -->
     <div class="card">
       <h2>
-        <span>10 万模拟实盘账户总览与止盈 / 止损 / 止跌参数设置</span>
+        <span>20 万模拟实盘账户总览与止盈 / 止损 / 止跌参数设置</span>
         <div class="toolbar">
           <button class="btn btn-sm btn-green" id="simBuildAllBtn" onclick="buildSimFromCurrentPlan(false)">🚀 建仓已勾选（6只）</button>
           <button class="btn btn-sm btn-primary" id="simBuildBatchBtn" onclick="buildSimFromCurrentPlan(true)">按择时首仓分批建仓已勾选</button>
@@ -440,7 +440,7 @@
         </div>
       </h2>
       <div class="form-grid-5" style="margin-bottom:10px;">
-        <div class="field"><label>模拟初始本金 (元)</label><input type="number" id="simInitCap" value="100000" min="1000" step="10000" onchange="updateSimConfig()" /></div>
+        <div class="field"><label>模拟初始本金 (元)</label><input type="number" id="simInitCap" value="200000" min="1000" step="10000" onchange="updateSimConfig()" /></div>
         <div class="field"><label>一档分批止盈 (+%)</label><input type="number" id="cfgTp1" value="15" min="1" max="200" oninput="updateSimConfig()" /></div>
         <div class="field"><label>二档强止盈 (+%)</label><input type="number" id="cfgTp2" value="25" min="2" max="300" oninput="updateSimConfig()" /></div>
         <div class="field"><label>移动止盈回撤 (%)</label><input type="number" id="cfgTrail" value="8" min="1" max="50" oninput="updateSimConfig()" /></div>
@@ -1490,7 +1490,7 @@ let currentPool = [...SAMPLE_DATA];
 let currentMarket = "全部";
 let currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
 let currentBacktest = DEMO_BACKTEST;
-let simPortfolio = WenEngine.createEmptyPortfolio(100000);
+let simPortfolio = WenEngine.createEmptyPortfolio(200000);
 let lastResult = null;
 let lastOrders = [];
 let sortState = { key: "rank", asc: true };
@@ -1500,7 +1500,7 @@ let manualSelectionActive = false;
 let tableFilterMode = "all"; // 'all' | 'recommended' | 'checked'
 let customSharesOverride = {};
 
-const STORAGE_KEY = "wenzhuren_screener_v3_sim10w";
+const STORAGE_KEY = "wenzhuren_screener_v4_sim20w";
 
 function fmtMoney(n) {
   if (Math.abs(n) >= 10000) return (n / 10000).toFixed(2) + "万";
@@ -1718,7 +1718,7 @@ function resetState() {
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
   currentBacktest = DEMO_BACKTEST;
-  simPortfolio = WenEngine.createEmptyPortfolio(100000);
+  simPortfolio = WenEngine.createEmptyPortfolio(200000);
   manualSelectionActive = false;
   checkedCodes = new Set();
   customSharesOverride = {};
@@ -1726,9 +1726,9 @@ function resetState() {
   document.getElementById("manualWeights").checked = false;
   document.getElementById("manualWeightBox").style.display = "none";
   document.getElementById("topN").value = 6;
-  document.getElementById("totalCapital").value = 100000;
+  document.getElementById("totalCapital").value = 200000;
   document.getElementById("monthlyCashflow").value = 0;
-  document.getElementById("simInitCap").value = 100000;
+  document.getElementById("simInitCap").value = 200000;
   document.getElementById("cfgTp1").value = 15;
   document.getElementById("cfgTp2").value = 25;
   document.getElementById("cfgTrail").value = 8;
