@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>文主任逻辑 · 多因子动态风控选股工具</title>
+<style>
+  :root {
+    --bg: #0b101b;
+    --panel: #131b2c;
+    --panel-2: #1a243a;
+    --border: #263452;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --purple: #8b5cf6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .container { max-width: 1360px; margin: 0 auto; padding: 24px 20px 60px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 16px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+  }
+  h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: 0.3px; }
+  .subtitle { color: var(--muted); font-size: 13px; max-width: 780px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  }
+  .badge-blue { background: var(--accent-soft); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
+  .badge-green { background: var(--green-soft); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+  .badge-amber { background: var(--amber-soft); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+  .badge-red { background: var(--red-soft); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .btn:hover { border-color: var(--accent); background: #21304d; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-green { background: #059669; border-color: #059669; color: #fff; }
+  .btn-green:hover { background: #047857; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tab {
+    padding: 8px 16px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; margin-bottom: 18px; }
+  @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 18px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .card-desc { color: var(--muted); font-size: 12.5px; margin: -6px 0 14px; }
+  .slider-row { margin-bottom: 13px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .slider-head span:last-child { color: #60a5fa; font-weight: 600; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .slider-hint { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-val { font-size: 20px; font-weight: 700; }
+  .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .form-grid { grid-template-columns: 1fr 1fr; } }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 8px 10px; font-size: 13px;
+  }
+  .weight-bar {
+    display: flex; height: 12px; border-radius: 999px; overflow: hidden;
+    background: var(--bg); margin: 10px 0 8px;
+  }
+  .wb-val { background: #10b981; }
+  .wb-mom { background: #3b82f6; }
+  .wb-qual { background: #8b5cf6; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .notice {
+    background: var(--amber-soft); border: 1px solid rgba(245,158,11,0.35); color: #fde68a;
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 16px;
+  }
+  .market-tip {
+    background: var(--accent-soft); border: 1px solid rgba(59,130,246,0.3); color: #bfdbfe;
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin-bottom: 14px;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th:nth-child(1), td:nth-child(1),
+  th:nth-child(2), td:nth-child(2),
+  th:nth-child(3), td:nth-child(3),
+  th:nth-child(4), td:nth-child(4),
+  th:nth-child(5), td:nth-child(5) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; }
+  th:hover { color: var(--text); }
+  tr.selected-row { background: rgba(16, 185, 129, 0.06); }
+  tr:hover { background: rgba(59, 130, 246, 0.08); }
+  .z-pos { color: #34d399; font-weight: 600; }
+  .z-neg { color: #f87171; }
+  .score-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 700;
+    background: var(--accent-soft); color: #93c5fd;
+  }
+  .sop-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (max-width: 820px) { .sop-list { grid-template-columns: 1fr; } }
+  .sop-item {
+    display: flex; align-items: flex-start; gap: 10px; background: var(--panel-2);
+    border: 1px solid var(--border); padding: 10px 12px; border-radius: 8px; font-size: 13px;
+  }
+  .sop-item input { margin-top: 3px; accent-color: var(--green); }
+  .drop-zone {
+    border: 1.5px dashed var(--border); border-radius: 10px; padding: 14px;
+    text-align: center; color: var(--muted); font-size: 13px; cursor: pointer;
+    transition: all 0.15s ease; margin-bottom: 12px;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>文主任逻辑 · 多因子动态风控选股工具</h1>
+      <div class="subtitle">
+        基于“市场操作难度风控 + Value and Momentum Everywhere（价值腿 &amp; 残差动量腿）+ 剔除小微盘实盘改造 + 月度调仓与现金流暴露”体系构建，支持手机与电脑端直接访问。
+      </div>
+    </div>
+    <div class="toolbar">
+      <span id="dataSourceBadge" class="badge badge-amber">当前：内置演示示例池（30只）</span>
+      <button class="btn" onclick="downloadTemplateCSV()">下载 CSV 模板</button>
+      <button class="btn btn-primary" onclick="document.getElementById('csvInput').click()">导入实盘 CSV</button>
+      <button class="btn btn-green" onclick="exportResultCSV()">导出月度调仓清单</button>
+      <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="handleFileSelect(event)" />
+    </div>
+  </header>
+
+  <div class="notice">
+    <strong>数据说明：</strong>页面默认加载 30 只<strong>示例演示数据</strong>用于立即体验打分与仓位模型，并非实时行情。实盘使用前，请点击右上角「导入实盘 CSV」（支持直接导入东方财富、同花顺、富途牛牛、moomoo 导出的股票池 CSV）。
+  </div>
+
+  <div class="tabs" id="marketTabs">
+    <div class="tab active" data-market="全部" onclick="setMarket('全部')">全部市场</div>
+    <div class="tab" data-market="港股" onclick="setMarket('港股')">港股（弱式有效 · 因子Alpha强）</div>
+    <div class="tab" data-market="A股" onclick="setMarket('A股')">A股（去微盘 · 多因子分散）</div>
+    <div class="tab" data-market="美股" onclick="setMarket('美股')">美股（核心Beta + 卫星多因子）</div>
+  </div>
+  <div id="marketTip" class="market-tip"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2>
+        <span>一、市场操作难度与动态风控仪</span>
+        <span id="regimeBadge" class="badge badge-blue">计算中...</span>
+      </h2>
+      <div class="card-desc">
+        “投资不是赌涨跌，而是判断市场的操作难度；难度大的时候风控重一些、加重价值腿，难度小的时候仓位满一些。”
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head"><span>1. 市场波动率环境（VIX / 恒指波幅 / 20日波动）</span><span id="v1">10 / 20</span></div>
+        <input type="range" id="s1" min="0" max="20" value="10" oninput="recompute()" />
+        <div class="slider-hint"><span>0 低波温和</span><span>10 正常震荡</span><span>20 极端高波</span></div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head"><span>2. 指数趋势与均线位置（相对60/200日均线）</span><span id="v2">10 / 20</span></div>
+        <input type="range" id="s2" min="0" max="20" value="10" oninput="recompute()" />
+        <div class="slider-hint"><span>0 均线多头顺风</span><span>10 横盘震荡</span><span>20 跌破长均线</span></div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head"><span>3. 宏观通胀与流动性压力（CPI/PCE粘性、利率预期）</span><span id="v3">11 / 20</span></div>
+        <input type="range" id="s3" min="0" max="20" value="11" oninput="recompute()" />
+        <div class="slider-hint"><span>0 宽松顺风</span><span>10 中性博弈</span><span>20 紧缩承压</span></div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head"><span>4. 泡沫资金面信号（企业IPO/增发激增、回购减少）</span><span id="v4">9 / 20</span></div>
+        <input type="range" id="s4" min="0" max="20" value="9" oninput="recompute()" />
+        <div class="slider-hint"><span>0 回购强劲/无泡沫</span><span>10 局部过热</span><span>20 融资潮/回购锐减</span></div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head"><span>5. 因子拥挤度与估值极值（主线分化程度）</span><span id="v5">12 / 20</span></div>
+        <input type="range" id="s5" min="0" max="20" value="12" oninput="recompute()" />
+        <div class="slider-hint"><span>0 估值均衡</span><span>10 结构分化</span><span>20 极端泡沫极值</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>二、动态仓位、因子权重与实盘过滤</span>
+        <label style="font-size:12px; color:var(--muted); font-weight:400;">
+          <input type="checkbox" id="manualWeights" onchange="toggleManualWeights()" /> 手动覆盖因子权重
+        </label>
+      </h2>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">操作难度总分</div><div class="kpi-val" id="kpiDiff">52</div></div>
+        <div class="kpi"><div class="kpi-label">建议总仓位</div><div class="kpi-val" id="kpiPos" style="color:var(--green)">80%</div></div>
+        <div class="kpi"><div class="kpi-label">建议股票资金</div><div class="kpi-val" id="kpiEq">16.8万</div></div>
+        <div class="kpi"><div class="kpi-label">现金/对冲缓冲</div><div class="kpi-val" id="kpiCash" style="color:var(--amber)">4.2万</div></div>
+      </div>
+
+      <div class="weight-bar">
+        <div id="wbVal" class="wb-val" style="width:35%"></div>
+        <div id="wbMom" class="wb-mom" style="width:45%"></div>
+        <div id="wbQual" class="wb-qual" style="width:20%"></div>
+      </div>
+      <div class="legend" style="margin-bottom:14px;">
+        <span><i class="dot" style="background:#10b981"></i>价值腿 <strong id="wValTxt">35%</strong></span>
+        <span><i class="dot" style="background:#3b82f6"></i>残差动量腿 <strong id="wMomTxt">45%</strong></span>
+        <span><i class="dot" style="background:#8b5cf6"></i>质量防御腿 <strong id="wQualTxt">20%</strong></span>
+      </div>
+
+      <div id="manualWeightBox" class="form-grid" style="display:none; margin-bottom:14px;">
+        <div class="field"><label>价值权重 (%)</label><input type="number" id="inWVal" value="35" min="0" max="100" oninput="recompute()" /></div>
+        <div class="field"><label>残差动量权重 (%)</label><input type="number" id="inWMom" value="45" min="0" max="100" oninput="recompute()" /></div>
+        <div class="field"><label>质量权重 (%)</label><input type="number" id="inWQual" value="20" min="0" max="100" oninput="recompute()" /></div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field"><label>最小总市值（亿，剔小微盘）</label><input type="number" id="minCap" value="50" min="0" oninput="recompute()" /></div>
+        <div class="field"><label>最小日均成交额（万）</label><input type="number" id="minTurnover" value="3000" min="0" oninput="recompute()" /></div>
+        <div class="field"><label>组合分散只数（Top N）</label><input type="number" id="topN" value="8" min="1" max="30" oninput="recompute()" /></div>
+        <div class="field"><label>当前账户总资金</label><input type="number" id="totalCapital" value="200000" min="0" step="10000" oninput="recompute()" /></div>
+        <div class="field"><label>本月新增现金流（拒绝踏空）</label><input type="number" id="monthlyCashflow" value="10000" min="0" step="1000" oninput="recompute()" /></div>
+        <div class="field">
+          <label>亏损/负净资产处理</label>
+          <select id="excludeLoss" onchange="recompute()">
+            <option value="yes" selected>自动剔除 PE≤0 或 PB≤0</option>
+            <option value="no">保留全部标的</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>三、横截面多因子打分与月度调仓组合（按波动率倒数加权分配）</span>
+      <span id="countBadge" class="badge badge-green">入选 8 只 / 候选 28 只</span>
+    </h2>
+    <div id="dropZone" class="drop-zone" onclick="document.getElementById('csvInput').click()">
+      拖拽券商导出的 CSV 文件到此处，或点击上传（自动识别 UTF-8 / GBK 编码与中英文列名）
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th><th>操作状态</th><th>代码</th><th>名称</th><th>市场 / 行业</th>
+            <th>综合得分</th><th>价值腿 Z</th><th>残差动量 Z</th><th>质量腿 Z</th>
+            <th>PE(TTM)</th><th>股息+回购%</th><th>ROE%</th><th>波动率%</th><th>总仓占比</th><th>建议配置金额</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+    <details id="rejectedBox">
+      <summary id="rejectedSummary">查看被实盘风控自动剔除的标的（小微盘 / 低流动性 / 亏损）</summary>
+      <ul id="rejectedList" style="font-size:12.5px; color:var(--muted); padding-left:20px; margin-top:8px;"></ul>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2><span>四、文主任月度调仓纪律检查清单（SOP）</span></h2>
+    <ul class="sop-list">
+      <li class="sop-item"><input type="checkbox" /><span><strong>拒绝 Buy the Dip 踏空：</strong>本月新增现金流到账后，直接按当前操作难度对应的目标仓位投入组合，不留大额死钱苦等暴跌抄底。</span></li>
+      <li class="sop-item"><input type="checkbox" /><span><strong>动量策略月度调仓：</strong>固定每月末/月初调仓一次，剔除跌出排名的动量衰退股，切忌盘中情绪化频繁追涨杀跌。</span></li>
+      <li class="sop-item"><input type="checkbox" /><span><strong>检查价值腿与回撤缓冲：</strong>当科技/高弹性板块波动放大时，确认组合已配置足够比例的高股息/低估值价值腿压低回撤。</span></li>
+      <li class="sop-item"><input type="checkbox" /><span><strong>硬性剔除小微盘陷阱：</strong>核对入选标的市值与日均成交额，绝不为了纸面高分买入流动性枯竭的微盘壳股。</span></li>
+      <li class="sop-item"><input type="checkbox" /><span><strong>核对泡沫与宏观指标：</strong>复核最新 CPI/PCE、企业融资与回购趋势，若操作难度升至 75 分以上，主动降仓或搭配期权对冲。</span></li>
+      <li class="sop-item"><input type="checkbox" /><span><strong>相信统计，远离主观故事：</strong>“人主观的话最不可信”，不因单一消息或他人喊单打破因子纪律，追求稳健的“慢慢变富”。</span></li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const SAMPLE_DATA = [
+  {code:"00700.HK",name:"示例-科技龙头A",market:"港股",industry:"互联网",mkt_cap:32000,turnover:650000,pe:18.5,pb:3.2,sh_yield:3.8,roe:19.5,debt:38.0,res_mom:1.45,ret_6m:22.0,ret_1m:3.5,vol:28.0},
+  {code:"00941.HK",name:"示例-电信红利B",market:"港股",industry:"通信运营",mkt_cap:15000,turnover:180000,pe:10.2,pb:1.1,sh_yield:6.5,roe:11.2,debt:34.0,res_mom:1.10,ret_6m:14.5,ret_1m:1.2,vol:16.5},
+  {code:"00883.HK",name:"示例-能源价值C",market:"港股",industry:"石油能源",mkt_cap:9200,turnover:210000,pe:6.8,pb:1.3,sh_yield:7.2,roe:19.8,debt:31.0,res_mom:1.62,ret_6m:26.0,ret_1m:2.8,vol:24.0},
+  {code:"00939.HK",name:"示例-银行高息D",market:"港股",industry:"金融银行",mkt_cap:14500,turnover:160000,pe:4.6,pb:0.45,sh_yield:7.8,roe:10.5,debt:91.0,res_mom:0.85,ret_6m:11.0,ret_1m:0.5,vol:15.0},
+  {code:"03690.HK",name:"示例-消费科技E",market:"港股",industry:"本地生活",mkt_cap:8500,turnover:420000,pe:26.0,pb:4.8,sh_yield:1.2,roe:16.0,debt:45.0,res_mom:-0.45,ret_6m:-8.5,ret_1m:-5.0,vol:42.0},
+  {code:"09988.HK",name:"示例-电商价值F",market:"港股",industry:"电商云服务",mkt_cap:16800,turnover:510000,pe:12.4,pb:1.6,sh_yield:5.4,roe:12.8,debt:36.0,res_mom:0.92,ret_6m:16.0,ret_1m:1.8,vol:32.0},
+  {code:"01088.HK",name:"示例-煤炭红利G",market:"港股",industry:"能源煤炭",mkt_cap:6400,turnover:95000,pe:9.1,pb:1.4,sh_yield:6.9,roe:15.6,debt:25.0,res_mom:1.28,ret_6m:18.0,ret_1m:2.1,vol:21.0},
+  {code:"02318.HK",name:"示例-保险周期H",market:"港股",industry:"非银金融",mkt_cap:7800,turnover:190000,pe:7.5,pb:0.85,sh_yield:5.8,roe:12.0,debt:88.0,res_mom:0.65,ret_6m:12.5,ret_1m:1.0,vol:27.0},
+  {code:"01810.HK",name:"示例-硬件动量I",market:"港股",industry:"消费电子",mkt_cap:5800,turnover:340000,pe:28.5,pb:3.6,sh_yield:0.5,roe:13.5,debt:48.0,res_mom:1.75,ret_6m:35.0,ret_1m:6.0,vol:38.0},
+  {code:"09999.HK",name:"示例-小微壳股J",market:"港股",industry:"其他",mkt_cap:18,turnover:120,pe:85.0,pb:6.2,sh_yield:0.0,roe:2.1,debt:72.0,res_mom:-1.20,ret_6m:-22.0,ret_1m:-8.0,vol:68.0},
+  {code:"600519.SH",name:"示例-白酒质量A",market:"A股",industry:"食品饮料",mkt_cap:18500,turnover:480000,pe:21.0,pb:7.8,sh_yield:3.6,roe:32.5,debt:19.0,res_mom:0.35,ret_6m:6.5,ret_1m:1.0,vol:22.0},
+  {code:"600900.SH",name:"示例-水电防御B",market:"A股",industry:"公用事业",mkt_cap:6900,turnover:140000,pe:20.5,pb:3.1,sh_yield:3.5,roe:15.2,debt:61.0,res_mom:1.15,ret_6m:15.0,ret_1m:1.5,vol:14.5},
+  {code:"601088.SH",name:"示例-煤炭现金流C",market:"A股",industry:"煤炭开采",mkt_cap:7600,turnover:110000,pe:12.8,pb:1.8,sh_yield:5.8,roe:14.8,debt:24.0,res_mom:1.32,ret_6m:19.5,ret_1m:2.2,vol:20.0},
+  {code:"600036.SH",name:"示例-零售银行D",market:"A股",industry:"银行",mkt_cap:9400,turnover:220000,pe:6.2,pb:0.92,sh_yield:5.5,roe:15.1,debt:89.0,res_mom:0.95,ret_6m:14.0,ret_1m:1.2,vol:17.5},
+  {code:"000333.SZ",name:"示例-家电价值E",market:"A股",industry:"家用电器",mkt_cap:5100,turnover:180000,pe:13.5,pb:2.7,sh_yield:4.8,roe:21.5,debt:63.0,res_mom:1.40,ret_6m:21.0,ret_1m:2.5,vol:21.0},
+  {code:"601899.SH",name:"示例-资源动量F",market:"A股",industry:"有色金属",mkt_cap:4500,turnover:290000,pe:15.2,pb:3.4,sh_yield:2.4,roe:22.8,debt:56.0,res_mom:1.68,ret_6m:29.0,ret_1m:4.0,vol:31.0},
+  {code:"300750.SZ",name:"示例-新能源龙头G",market:"A股",industry:"电力设备",mkt_cap:10200,turnover:520000,pe:19.8,pb:4.2,sh_yield:2.8,roe:21.0,debt:66.0,res_mom:1.12,ret_6m:24.0,ret_1m:3.8,vol:33.0},
+  {code:"600941.SH",name:"示例-通信红利H",market:"A股",industry:"通信运营",mkt_cap:21000,turnover:150000,pe:15.6,pb:1.6,sh_yield:4.6,roe:10.4,debt:34.0,res_mom:0.88,ret_6m:12.0,ret_1m:1.1,vol:15.5},
+  {code:"002594.SZ",name:"示例-整车成长I",market:"A股",industry:"汽车制造",mkt_cap:7800,turnover:360000,pe:22.4,pb:4.9,sh_yield:1.3,roe:23.0,debt:75.0,res_mom:1.25,ret_6m:27.0,ret_1m:4.5,vol:30.0},
+  {code:"300999.SZ",name:"示例-微盘题材J",market:"A股",industry:"综合",mkt_cap:22,turnover:1800,pe:-35.0,pb:5.5,sh_yield:0.0,roe:-8.5,debt:68.0,res_mom:-0.90,ret_6m:-15.0,ret_1m:12.0,vol:62.0},
+  {code:"AAPL",name:"示例-美股科技A",market:"美股",industry:"信息技术",mkt_cap:34000,turnover:5800000,pe:31.0,pb:42.0,sh_yield:3.2,roe:145.0,debt:82.0,res_mom:1.15,ret_6m:18.0,ret_1m:2.5,vol:22.0},
+  {code:"MSFT",name:"示例-云计算龙头B",market:"美股",industry:"信息技术",mkt_cap:31000,turnover:4900000,pe:33.5,pb:11.5,sh_yield:1.8,roe:36.0,debt:32.0,res_mom:0.95,ret_6m:14.0,ret_1m:1.5,vol:21.0},
+  {code:"GOOGL",name:"示例-搜索AI价值C",market:"美股",industry:"通信服务",mkt_cap:22000,turnover:3800000,pe:22.0,pb:6.5,sh_yield:2.9,roe:30.5,debt:28.0,res_mom:1.52,ret_6m:25.0,ret_1m:3.0,vol:25.0},
+  {code:"BRK.B",name:"示例-综合价值D",market:"美股",industry:"金融投资",mkt_cap:9800,turnover:1600000,pe:18.2,pb:1.6,sh_yield:1.5,roe:13.5,debt:45.0,res_mom:1.30,ret_6m:19.0,ret_1m:2.0,vol:15.5},
+  {code:"XOM",name:"示例-能源现金流E",market:"美股",industry:"能源",mkt_cap:5100,turnover:1400000,pe:13.8,pb:2.1,sh_yield:6.2,roe:15.8,debt:39.0,res_mom:0.88,ret_6m:12.5,ret_1m:1.2,vol:21.5},
+  {code:"JPM",name:"示例-金融龙头F",market:"美股",industry:"金融银行",mkt_cap:6400,turnover:1700000,pe:12.5,pb:1.9,sh_yield:4.5,roe:16.2,debt:89.0,res_mom:1.48,ret_6m:24.0,ret_1m:2.8,vol:20.0},
+  {code:"AVGO",name:"示例-算力动量G",market:"美股",industry:"半导体",mkt_cap:8200,turnover:3200000,pe:36.0,pb:14.0,sh_yield:1.9,roe:28.0,debt:52.0,res_mom:1.82,ret_6m:36.0,ret_1m:5.5,vol:39.0},
+  {code:"JNJ",name:"示例-医药防御H",market:"美股",industry:"医疗保健",mkt_cap:3900,turnover:1100000,pe:15.5,pb:5.1,sh_yield:3.4,roe:24.0,debt:58.0,res_mom:0.52,ret_6m:7.0,ret_1m:0.8,vol:14.0},
+  {code:"META",name:"示例-社媒现金流I",market:"美股",industry:"通信服务",mkt_cap:14500,turnover:3600000,pe:25.5,pb:8.8,sh_yield:2.1,roe:34.0,debt:30.0,res_mom:1.65,ret_6m:31.0,ret_1m:4.0,vol:32.0},
+  {code:"SMCI",name:"示例-高波争议J",market:"美股",industry:"硬件设备",mkt_cap:180,turnover:2500000,pe:29.0,pb:4.5,sh_yield:0.0,roe:14.0,debt:64.0,res_mom:-1.10,ret_6m:-32.0,ret_1m:-12.0,vol:78.0}
+];
+
+const MARKET_TIPS = {
+  "全部": "<strong>跨市场多因子视角：</strong>结合市场有效性分层思路，可在美股拿核心 Beta，同时在港股/A股利用经典价值与残差动量因子挖掘超额 Alpha。",
+  "港股": "<strong>港股策略提示（文主任重点）：</strong>港股处于弱式无效到弱式有效之间，将美股经典因子（如残差动量 + 价值腿）平移到港股并<strong>剔除小微盘</strong>，往往更容易获取统计显著的超额收益，避免死守单一赛道。",
+  "A股": "<strong>A股策略提示：</strong>A股散户与题材波动大，务必严格执行<strong>剔除小微盘与亏损股</strong>的实盘过滤，通过高股息价值腿 + 残差动量腿分散配置，按月度纪律调仓。",
+  "美股": "<strong>美股策略提示：</strong>美股高度有效且大盘 Beta 极强，建议以宽基 ETF（如标普500/纳指100）打底，用本工具精选的<strong>高现金流回购价值股 + 强残差动量龙头</strong>作为卫星增强仓。"
+};
+
+let currentPool = [...SAMPLE_DATA];
+let currentMarket = "全部";
+let lastRanked = [];
+
+function setMarket(m) {
+  currentMarket = m;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.market === m));
+  recompute();
+}
+
+function toggleManualWeights() {
+  const checked = document.getElementById("manualWeights").checked;
+  document.getElementById("manualWeightBox").style.display = checked ? "grid" : "none";
+  recompute();
+}
+
+function getRegime(diff) {
+  if (diff <= 30) return { label:"低难度 · 顺风进攻期", cls:"badge-green", pos:0.95, w:{v:0.25, m:0.60, q:0.15} };
+  if (diff <= 55) return { label:"中低难度 · 均衡复利期", cls:"badge-blue",  pos:0.80, w:{v:0.35, m:0.45, q:0.20} };
+  if (diff <= 75) return { label:"中高难度 · 震荡防御期", cls:"badge-amber", pos:0.58, w:{v:0.50, m:0.25, q:0.25} };
+  return { label:"高难度 · 强风控避险期", cls:"badge-red", pos:0.38, w:{v:0.55, m:0.15, q:0.30} };
+}
+
+function zscore(arr) {
+  if (!arr.length) return [];
+  const mean = arr.reduce((a,b) => a + b, 0) / arr.length;
+  const variance = arr.length > 1 ? arr.reduce((a,b) => a + (b - mean) ** 2, 0) / (arr.length - 1) : 0;
+  const std = Math.sqrt(variance);
+  if (std < 1e-12) return arr.map(() => 0);
+  return arr.map(v => Math.max(-3, Math.min(3, (v - mean) / std)));
+}
+
+function fmtMoney(n) {
+  if (n >= 10000) return (n / 10000).toFixed(2) + "万";
+  return Math.round(n).toLocaleString();
+}
+
+function recompute() {
+  document.getElementById("marketTip").innerHTML = MARKET_TIPS[currentMarket];
+  let diff = 0;
+  for (let i = 1; i <= 5; i++) {
+    const val = Number(document.getElementById("s" + i).value);
+    document.getElementById("v" + i).textContent = val + " / 20";
+    diff += val;
+  }
+  const regime = getRegime(diff);
+  const badge = document.getElementById("regimeBadge");
+  badge.textContent = regime.label;
+  badge.className = "badge " + regime.cls;
+
+  let wv = regime.w.v, wm = regime.w.m, wq = regime.w.q;
+  if (document.getElementById("manualWeights").checked) {
+    const rv = Math.max(0, Number(document.getElementById("inWVal").value) || 0);
+    const rm = Math.max(0, Number(document.getElementById("inWMom").value) || 0);
+    const rq = Math.max(0, Number(document.getElementById("inWQual").value) || 0);
+    const s = rv + rm + rq || 1;
+    wv = rv / s; wm = rm / s; wq = rq / s;
+  } else {
+    document.getElementById("inWVal").value = Math.round(wv * 100);
+    document.getElementById("inWMom").value = Math.round(wm * 100);
+    document.getElementById("inWQual").value = Math.round(wq * 100);
+  }
+
+  const totalCap = Math.max(0, Number(document.getElementById("totalCapital").value) || 0);
+  const cashflow = Math.max(0, Number(document.getElementById("monthlyCashflow").value) || 0);
+  const totalFunds = totalCap + cashflow;
+  const eqFunds = totalFunds * regime.pos;
+  const cashFunds = totalFunds - eqFunds;
+
+  document.getElementById("kpiDiff").textContent = diff + " / 100";
+  document.getElementById("kpiPos").textContent = Math.round(regime.pos * 100) + "%";
+  document.getElementById("kpiEq").textContent = fmtMoney(eqFunds);
+  document.getElementById("kpiCash").textContent = fmtMoney(cashFunds);
+
+  document.getElementById("wbVal").style.width = (wv * 100).toFixed(1) + "%";
+  document.getElementById("wbMom").style.width = (wm * 100).toFixed(1) + "%";
+  document.getElementById("wbQual").style.width = (wq * 100).toFixed(1) + "%";
+  document.getElementById("wValTxt").textContent = Math.round(wv * 100) + "%";
+  document.getElementById("wMomTxt").textContent = Math.round(wm * 100) + "%";
+  document.getElementById("wQualTxt").textContent = Math.round(wq * 100) + "%";
+
+  const minCap = Number(document.getElementById("minCap").value) || 0;
+  const minTurnover = Number(document.getElementById("minTurnover").value) || 0;
+  const topN = Math.max(1, Number(document.getElementById("topN").value) || 8);
+  const exclLoss = document.getElementById("excludeLoss").value === "yes";
+
+  const candidates = [];
+  const rejected = [];
+
+  for (const s of currentPool) {
+    if (currentMarket !== "全部" && s.market !== currentMarket) continue;
+    const reasons = [];
+    if (s.mkt_cap < minCap) reasons.push("市值" + s.mkt_cap + "亿 < " + minCap + "亿");
+    if (s.turnover < minTurnover) reasons.push("日均成交" + s.turnover + "万 < " + minTurnover + "万");
+    if (exclLoss && (s.pe <= 0 || s.pb <= 0 || isNaN(s.pe) || isNaN(s.pb))) reasons.push("亏损或负净资产");
+    if (reasons.length) {
+      rejected.push({ ...s, reason: reasons.join("；") });
+      continue;
+    }
+    const ep = s.pe > 0 ? 100 / s.pe : 0;
+    const bp = s.pb > 0 ? 1 / s.pb : 0;
+    const momRaw = (s.res_mom !== null && s.res_mom !== undefined && !isNaN(s.res_mom))
+      ? s.res_mom
+      : (s.ret_6m - 0.5 * s.ret_1m) / Math.max(s.vol || 25, 8);
+    const isFin = /银行|保险|金融/.test(s.industry || "");
+    const debtAdj = isFin ? 50 : (s.debt || 50);
+    candidates.push({ ...s, ep, bp, momRaw, debtAdj });
+  }
+
+  const zEP = zscore(candidates.map(c => c.ep));
+  const zBP = zscore(candidates.map(c => c.bp));
+  const zSY = zscore(candidates.map(c => c.sh_yield || 0));
+  const zMom = zscore(candidates.map(c => c.momRaw));
+  const zROE = zscore(candidates.map(c => c.roe || 0));
+  const zDebt = zscore(candidates.map(c => -c.debtAdj));
+
+  candidates.forEach((c, i) => {
+    c.valZ = 0.40 * zEP[i] + 0.25 * zBP[i] + 0.35 * zSY[i];
+    c.momZ = zMom[i];
+    c.qualZ = 0.65 * zROE[i] + 0.35 * zDebt[i];
+    c.score = wv * c.valZ + wm * c.momZ + wq * c.qualZ;
+  });
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  const selected = candidates.slice(0, topN);
+  const invVols = selected.map(c => 1 / Math.max(c.vol || 25, 10));
+  const sumInv = invVols.reduce((a, b) => a + b, 0) || 1;
+
+  candidates.forEach((c, idx) => {
+    c.rank = idx + 1;
+    if (idx < topN) {
+      const wEq = invVols[idx] / sumInv;
+      c.action = "入选组合";
+      c.totalW = wEq * regime.pos * 100;
+      c.amount = eqFunds * wEq;
+    } else {
+      c.action = "备选观察";
+      c.totalW = 0;
+      c.amount = 0;
+    }
+  });
+
+  lastRanked = candidates;
+  document.getElementById("countBadge").textContent = "入选 " + selected.length + " 只 / 通过过滤 " + candidates.length + " 只";
+
+  const tbody = document.getElementById("resultBody");
+  tbody.innerHTML = candidates.map(c => {
+    const cls = c.action === "入选组合" ? "selected-row" : "";
+    const bCls = c.action === "入选组合" ? "badge-green" : "badge-blue";
+    return "<tr class='" + cls + "'>" +
+      "<td><strong>#" + c.rank + "</strong></td>" +
+      "<td><span class='badge " + bCls + "'>" + c.action + "</span></td>" +
+      "<td><code>" + c.code + "</code></td>" +
+      "<td><strong>" + c.name + "</strong></td>" +
+      "<td style='color:var(--muted)'>" + c.market + " · " + c.industry + "</td>" +
+      "<td><span class='score-pill'>" + c.score.toFixed(3) + "</span></td>" +
+      "<td class='" + (c.valZ >= 0 ? "z-pos" : "z-neg") + "'>" + (c.valZ >= 0 ? "+" : "") + c.valZ.toFixed(2) + "</td>" +
+      "<td class='" + (c.momZ >= 0 ? "z-pos" : "z-neg") + "'>" + (c.momZ >= 0 ? "+" : "") + c.momZ.toFixed(2) + "</td>" +
+      "<td class='" + (c.qualZ >= 0 ? "z-pos" : "z-neg") + "'>" + (c.qualZ >= 0 ? "+" : "") + c.qualZ.toFixed(2) + "</td>" +
+      "<td>" + (isNaN(c.pe) ? "-" : c.pe.toFixed(1)) + "</td>" +
+      "<td>" + (c.sh_yield || 0).toFixed(1) + "%</td>" +
+      "<td>" + (c.roe || 0).toFixed(1) + "%</td>" +
+      "<td>" + (c.vol || 0).toFixed(1) + "%</td>" +
+      "<td><strong>" + (c.totalW > 0 ? c.totalW.toFixed(2) + "%" : "-") + "</strong></td>" +
+      "<td><strong>" + (c.amount > 0 ? "¥" + Math.round(c.amount).toLocaleString() : "-") + "</strong></td>" +
+      "</tr>";
+  }).join("");
+
+  document.getElementById("rejectedSummary").textContent = "查看被实盘风控自动剔除的标的（共 " + rejected.length + " 只：小微盘 / 低流动性 / 亏损）";
+  document.getElementById("rejectedList").innerHTML = rejected.length
+    ? rejected.map(r => "<li><code>" + r.code + "</code> " + r.name + "（" + r.market + "）— " + r.reason + "</li>").join("")
+    : "<li>当前市场下无被剔除标的。</li>";
+}
+
+function parseCSVText(text) {
+  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(",").map(h => h.replace(/^\uFEFF/, "").trim());
+  const num = (v, d = NaN) => {
+    if (v === undefined || v === null) return d;
+    const s = String(v).replace(/["%,\s]/g, "");
+    const n = Number(s);
+    return s === "" || isNaN(n) ? d : n;
+  };
+  const get = (obj, keys) => {
+    for (const k of keys) if (obj[k] !== undefined && obj[k] !== "") return obj[k];
+    return "";
+  };
+  const parsed = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(",");
+    const row = {};
+    headers.forEach((h, idx) => row[h] = (cols[idx] || "").replace(/^"|"$/g, "").trim());
+    const code = get(row, ["股票代码", "代码", "code", "Code", "ticker", "Ticker"]);
+    if (!code) continue;
+    parsed.push({
+      code,
+      name: get(row, ["股票名称", "名称", "name", "Name"]) || code,
+      market: get(row, ["市场", "market", "Market"]) || "A股",
+      industry: get(row, ["行业", "所属行业", "industry", "Industry"]) || "-",
+      mkt_cap: num(get(row, ["总市值_亿", "总市值(亿)", "总市值", "market_cap"]), 100),
+      turnover: num(get(row, ["日均成交额_万", "成交额(万)", "日均成交额", "turnover"]), 5000),
+      pe: num(get(row, ["PE_TTM", "市盈率(TTM)", "市盈率", "PE", "pe"]), NaN),
+      pb: num(get(row, ["PB", "市净率", "pb"]), NaN),
+      sh_yield: num(get(row, ["股息回购率_%", "股息率(%)", "股息率", "dividend_yield"]), 0),
+      roe: num(get(row, ["ROE_%", "ROE(%)", "ROE", "净资产收益率", "roe"]), 0),
+      debt: num(get(row, ["资产负债率_%", "资产负债率(%)", "资产负债率", "debt_ratio"]), 50),
+      res_mom: num(get(row, ["残差动量得分", "残差动量", "residual_momentum"]), NaN),
+      ret_6m: num(get(row, ["近6月涨幅_%", "6个月涨跌幅", "ret_6m"]), 0),
+      ret_1m: num(get(row, ["近1月涨幅_%", "1个月涨跌幅", "ret_1m"]), 0),
+      vol: num(get(row, ["年化波动率_%", "波动率", "volatility"]), 25)
+    });
+  }
+  return parsed;
+}
+
+function handleFileSelect(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  loadFile(file);
+}
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    let text = e.target.result;
+    let rows = parseCSVText(text);
+    if (!rows.length || text.includes("\uFFFD")) {
+      const r2 = new FileReader();
+      r2.onload = e2 => applyLoadedCSV(parseCSVText(e2.target.result), file.name);
+      r2.readAsText(file, "GBK");
+    } else {
+      applyLoadedCSV(rows, file.name);
+    }
+  };
+  reader.readAsText(file, "UTF-8");
+}
+
+function applyLoadedCSV(rows, filename) {
+  if (!rows.length) {
+    alert("未能解析出有效股票数据，请对照「下载 CSV 模板」检查表头。");
+    return;
+  }
+  currentPool = rows;
+  const b = document.getElementById("dataSourceBadge");
+  b.textContent = "已导入：" + filename + "（" + rows.length + "只）";
+  b.className = "badge badge-green";
+  recompute();
+}
+
+function downloadTemplateCSV() {
+  const header = "股票代码,股票名称,市场,行业,总市值_亿,日均成交额_万,PE_TTM,PB,股息回购率_%,ROE_%,资产负债率_%,残差动量得分,近6月涨幅_%,近1月涨幅_%,年化波动率_%";
+  const body = SAMPLE_DATA.map(s =>
+    [s.code,s.name,s.market,s.industry,s.mkt_cap,s.turnover,s.pe,s.pb,s.sh_yield,s.roe,s.debt,s.res_mom,s.ret_6m,s.ret_1m,s.vol].join(",")
+  ).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任选股_标准模板.csv");
+}
+
+function exportResultCSV() {
+  const header = "排名,操作状态,股票代码,股票名称,市场,行业,综合得分,价值腿Z,残差动量Z,质量腿Z,PE_TTM,股息回购率_%,ROE_%,年化波动率_%,总仓占比_%,建议配置金额";
+  const body = lastRanked.map(c =>
+    [c.rank,c.action,c.code,c.name,c.market,c.industry,c.score.toFixed(3),c.valZ.toFixed(2),c.momZ.toFixed(2),c.qualZ.toFixed(2),c.pe,c.sh_yield,c.roe,c.vol,c.totalW.toFixed(2),Math.round(c.amount)].join(",")
+  ).join("\n");
+  triggerDownload("\uFEFF" + header + "\n" + body, "文主任多因子_月度调仓清单.csv");
+}
+
+function triggerDownload(content, filename) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+const dz = document.getElementById("dropZone");
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => {
+  e.preventDefault(); dz.classList.remove("dragover");
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+recompute();
+</script>
+</body>
+</html>
