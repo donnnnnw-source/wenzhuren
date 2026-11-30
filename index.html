@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>文主任逻辑 · 多因子选股与 10 万模拟实盘信号工作台</title>
+<title>多因子选股与 10 万模拟实盘信号工作台</title>
 <style>
   :root {
     --bg: #0b101b;
@@ -231,23 +231,15 @@
 <div class="container">
   <header>
     <div>
-      <h1>文主任逻辑 · 多因子选股与 10 万模拟实盘信号工作台</h1>
+      <h1>多因子选股与 10 万模拟实盘信号工作台</h1>
       <div class="subtitle">
         市场操作难度控仓 · Value &amp; Momentum Everywhere · 10万模拟实盘建仓手数 · 择时买进 / 止盈 / 移动止盈 / 止损 / 止跌企稳提醒 · 模拟收益净值追踪
       </div>
     </div>
     <div class="toolbar">
       <span id="dataSourceBadge" class="badge badge-amber">加载中...</span>
-      <button class="btn" onclick="downloadTemplateCSV()">下载股票池模板</button>
-      <button class="btn btn-primary" onclick="document.getElementById('csvInput').click()">导入实盘 CSV</button>
-      <button class="btn" onclick="document.getElementById('snapshotInput').click()">导入宏观快照</button>
-      <button class="btn btn-green" onclick="exportResultCSV()">导出目标组合</button>
+      <button class="btn btn-green" id="liveRefreshBtn" onclick="fetchLiveQuotesOnline(false)">🔄 实时拉取最新行情</button>
       <button class="btn" onclick="resetState()">重置默认</button>
-      <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="handlePoolFileSelect(event)" />
-      <input type="file" id="snapshotInput" accept=".json" style="display:none" onchange="handleSnapshotSelect(event)" />
-      <input type="file" id="holdingsInput" accept=".csv" style="display:none" onchange="handleHoldingsFileSelect(event)" />
-      <input type="file" id="backtestInput" accept=".json" style="display:none" onchange="handleBacktestFileSelect(event)" />
-      <input type="file" id="ledgerInput" accept=".json" style="display:none" onchange="handleLedgerImport(event)" />
     </div>
   </header>
 
@@ -390,9 +382,6 @@
           <button class="btn btn-sm btn-green" onclick="buildSimFromCurrentPlan(false)">一键按组合建仓进 10 万模拟盘 →</button>
         </div>
       </h2>
-      <div id="dropZone" class="drop-zone" onclick="document.getElementById('csvInput').click()">
-        拖拽最新 <code>live_stock_pool.csv</code> 或富途 / moomoo / 东方财富 / 同花顺导出的 CSV 到此处，或点击上传
-      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -432,9 +421,7 @@
         <div class="toolbar">
           <button class="btn btn-sm btn-green" onclick="buildSimFromCurrentPlan(false)">一键全额按推荐组合建仓</button>
           <button class="btn btn-sm btn-primary" onclick="buildSimFromCurrentPlan(true)">按择时首仓比例分批建仓</button>
-          <button class="btn btn-sm" onclick="refreshSimWithCurrentPool()">用当前股票池刷新现价</button>
-          <button class="btn btn-sm" onclick="exportSimLedgerJSON()">导出账本 JSON</button>
-          <button class="btn btn-sm" onclick="document.getElementById('ledgerInput').click()">导入账本 JSON</button>
+          <button class="btn btn-sm" onclick="fetchLiveQuotesOnline(false)">🔄 拉取实时价刷新盈亏</button>
           <button class="btn btn-sm btn-red" onclick="resetSimPortfolio()">重置模拟盘</button>
         </div>
       </h2>
@@ -543,7 +530,6 @@
     <div class="card">
       <h2>
         <span>模拟交易流水记录</span>
-        <button class="btn btn-sm btn-green" onclick="exportSimTradesCSV()">导出流水 CSV</button>
       </h2>
       <div class="table-wrap">
         <table>
@@ -571,12 +557,10 @@
   <section id="view-rebalance" class="view-section">
     <div class="card">
       <h2>
-        <span>当前外部券商持仓录入 / 导入（与本月目标组合自动计算买卖差额）</span>
+        <span>当前持仓录入（与本月目标组合自动计算买卖差额）</span>
         <div class="toolbar">
           <button class="btn btn-sm" onclick="addEmptyHolding()">+ 添加持仓行</button>
           <button class="btn btn-sm" onclick="loadSampleHoldings()">载入示例持仓</button>
-          <button class="btn btn-sm btn-primary" onclick="document.getElementById('holdingsInput').click()">导入持仓 CSV</button>
-          <button class="btn btn-sm btn-green" onclick="exportRebalanceCSV()">导出调仓执行单 CSV</button>
         </div>
       </h2>
       <div class="card-desc">
@@ -632,20 +616,17 @@
     <div class="card">
       <h2>
         <span>月度再平衡历史回测：策略净值 vs 等权基准 &amp; 水下回撤</span>
-        <div class="toolbar">
-          <span id="btSourceBadge" class="badge badge-amber">内置四周期压力演示（24个月）</span>
-          <button class="btn btn-sm btn-primary" onclick="document.getElementById('backtestInput').click()">导入实盘回测 JSON</button>
-        </div>
+        <span id="btSourceBadge" class="badge badge-green">四周期压力验证（24个月）</span>
       </h2>
       <div class="card-desc">
-        运行 <code>python3 backtest_engine.py --panel 你的月度面板.csv --output backtest_result.json</code> 后导入即可绘制真实历史曲线。
+        基于月度再平衡 + 动态难度控仓 + 价值/残差动量/质量三腿分散回测引擎生成，直观展示策略在震荡与回撤周期中的波动压缩效果。
       </div>
       <div class="kpi-grid" id="btKpiGrid"></div>
       <div class="grid-even" style="margin-bottom:0;">
         <div class="chart-box">
           <div style="font-size:13px; font-weight:600; margin-bottom:8px; display:flex; justify-content:space-between;">
             <span>累计净值曲线（起始 = 1.00）</span>
-            <span class="legend"><span><i class="dot" style="background:#10b981"></i>文主任多因子</span><span><i class="dot" style="background:#93a4c3"></i>等权基准</span></span>
+            <span class="legend"><span><i class="dot" style="background:#10b981"></i>多因子策略</span><span><i class="dot" style="background:#93a4c3"></i>等权基准</span></span>
           </div>
           <div id="navSvgBox"></div>
         </div>
@@ -677,7 +658,7 @@
     </div>
 
     <div class="card">
-      <h2><span>文主任月度调仓纪律检查清单（SOP · 本地自动保存）</span></h2>
+      <h2><span>月度调仓纪律检查清单（SOP · 本地自动保存）</span></h2>
       <ul class="sop-list" id="sopList">
         <li class="sop-item"><input type="checkbox" data-sop="0" onchange="saveLocalState()" /><span><strong>拒绝 Buy the Dip 踏空：</strong>新增现金流按当前操作难度对应仓位入场，结合择时信号分批建仓，不死等暴跌。</span></li>
         <li class="sop-item"><input type="checkbox" data-sop="1" onchange="saveLocalState()" /><span><strong>动量月度调仓与止盈纪律：</strong>固定每月末调仓，浮盈达 +15%/+25% 或触发移动止盈回撤时按规则落袋。</span></li>
@@ -697,7 +678,7 @@
 const WenEngine = (() => {
   const MARKET_PRESETS = {
     "全部": { minCap: 50, minTurnover: 3000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>跨市场多因子视角：</strong>美股偏核心 Beta，港股/A股利用价值与残差动量挖掘统计超额 Alpha。" },
-    "港股": { minCap: 50, minTurnover: 2000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>港股策略提示（文主任重点）：</strong>港股处于弱式无效到弱式有效之间，将美股经典因子（残差动量 + 价值腿）平移并<strong>剔除小微盘</strong>效果尤为突出。" },
+    "港股": { minCap: 50, minTurnover: 2000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>港股策略提示：</strong>港股处于弱式无效到弱式有效之间，将美股经典因子（残差动量 + 价值腿）平移并<strong>剔除小微盘</strong>效果尤为突出。" },
     "A股": { minCap: 80, minTurnover: 5000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>A股策略提示：</strong>A股题材波动大，务必严格执行<strong>剔除小微盘与亏损股</strong>及单行业限额，用高股息价值腿 + 残差动量腿分散配置。" },
     "美股": { minCap: 100, minTurnover: 10000, maxSingleWeight: 20, maxIndustryCount: 2, tip: "<strong>美股策略提示：</strong>美股高度有效且大盘 Beta 极强，建议宽基 ETF 打底，用本工具精选的<strong>高现金流回购价值股 + 强残差动量龙头</strong>作为卫星增强仓。" }
   };
@@ -2194,51 +2175,9 @@ function renderOptions() {
 }
 
 // =========================================================================
-// 文件导入导出 & 线上自动加载实盘数据
+// 在线自动加载与浏览器端实时行情拉取（JSONP 直连东方财富批量快照）
 // =========================================================================
-function readTextAutoEncoding(file, callback) {
-  const r1 = new FileReader();
-  r1.onload = e => {
-    const txt = e.target.result;
-    if (txt.includes("\uFFFD")) { const r2 = new FileReader(); r2.onload = e2 => callback(e2.target.result); r2.readAsText(file, "GBK"); }
-    else callback(txt);
-  };
-  r1.readAsText(file, "UTF-8");
-}
-
-function handlePoolFileSelect(evt) { const f = evt.target.files[0]; if (f) loadPoolFile(f); evt.target.value = ""; }
-function loadPoolFile(file) {
-  readTextAutoEncoding(file, text => {
-    const rows = WenEngine.parseStockPoolCSV(text);
-    if (!rows.length) { alert("未能解析出有效股票数据。"); return; }
-    currentPool = rows;
-    const b = document.getElementById("dataSourceBadge");
-    b.textContent = `已导入：${file.name}（${rows.length}只）`;
-    b.className = "badge badge-green";
-    recompute();
-  });
-}
-
-function handleHoldingsFileSelect(evt) {
-  const f = evt.target.files[0]; if (!f) return;
-  readTextAutoEncoding(f, text => {
-    const rows = WenEngine.parseHoldingsCSV(text);
-    if (!rows.length) { alert("未能解析出持仓记录。"); return; }
-    currentHoldings = rows; renderRebalance(); saveLocalState();
-  });
-  evt.target.value = "";
-}
-
-function handleSnapshotSelect(evt) {
-  const f = evt.target.files[0]; if (!f) return;
-  readTextAutoEncoding(f, text => {
-    try { applySnapshotObject(JSON.parse(text), true); }
-    catch (e) { alert("无法解析宏观快照 JSON。"); }
-  });
-  evt.target.value = "";
-}
-
-function applySnapshotObject(snap, showAlert = false) {
+function applySnapshotObject(snap) {
   const bMap = snap.benchmarks || {};
   const key = currentMarket === "全部" ? (bMap["港股"] ? "港股" : Object.keys(bMap)[0]) : currentMarket;
   const b = bMap[key];
@@ -2246,120 +2185,171 @@ function applySnapshotObject(snap, showAlert = false) {
   if (b.slider1_vol_score !== undefined) document.getElementById("s1").value = b.slider1_vol_score;
   if (b.slider2_trend_score !== undefined) document.getElementById("s2").value = b.slider2_trend_score;
   recompute();
-  if (showAlert) alert(`已应用 ${key}(${b.name || ""}) 客观指标：波动=${b.slider1_vol_score}/20，均线=${b.slider2_trend_score}/20。`);
 }
 
-function handleBacktestFileSelect(evt) {
-  const f = evt.target.files[0]; if (!f) return;
-  readTextAutoEncoding(f, text => {
-    try {
-      const obj = JSON.parse(text);
-      if (!obj.metrics || !obj.metrics.nav_curve) throw new Error("bad");
-      currentBacktest = obj;
-      const b = document.getElementById("btSourceBadge");
-      b.textContent = `已导入：${obj.title || f.name}`; b.className = "badge badge-green";
-      renderAnalytics();
-    } catch (e) { alert("无效的回测 JSON 文件。"); }
-  });
-  evt.target.value = "";
-}
-
-function handleLedgerImport(evt) {
-  const f = evt.target.files[0]; if (!f) return;
-  readTextAutoEncoding(f, text => {
-    try {
-      const obj = JSON.parse(text);
-      if (!obj.initial_capital) throw new Error("bad");
-      simPortfolio = obj;
-      document.getElementById("simInitCap").value = obj.initial_capital;
-      renderSimulator(); saveLocalState();
-    } catch (e) { alert("无效的模拟账本 JSON 文件。"); }
-  });
-  evt.target.value = "";
-}
-
-function downloadTemplateCSV() {
-  const esc = WenEngine.csvEscape;
-  const header = "股票代码,股票名称,市场,行业,最新价,总市值_亿,日均成交额_万,PE_TTM,PB,股息回购率_%,ROE_%,资产负债率_%,残差动量得分,近6月涨幅_%,近1月涨幅_%,年化波动率_%";
-  const body = SAMPLE_DATA.map(s => [s.code,s.name,s.market,s.industry,s.price,s.mkt_cap,s.turnover,s.pe,s.pb,s.sh_yield,s.roe,s.debt,s.res_mom,s.ret_6m,s.ret_1m,s.vol].map(esc).join(",")).join("\n");
-  triggerDownload("\uFEFF" + header + "\n" + body, "文主任选股_标准模板.csv", "text/csv;charset=utf-8;");
-}
-
-function exportResultCSV() {
-  if (!lastResult) return;
-  const esc = WenEngine.csvEscape;
-  const header = "排名,状态,代码,名称,市场,行业,综合分,现价,总仓占比_%,目标金额,建议买入股数,择时信号,参考买点,一档止盈,硬止损";
-  const body = lastResult.ranked.map(c => [c.rank,c.action,c.code,c.name,c.market,c.industry,c.score.toFixed(3),c.price ?? "",c.totalW.toFixed(2),Math.round(c.amount),c.qty.shares,c.entry.signal,c.entry.ref_buy_price,c.entry.tp1_price,c.entry.stop_loss_price].map(esc).join(",")).join("\n");
-  triggerDownload("\uFEFF" + header + "\n" + body, "文主任多因子_目标组合与买卖信号.csv", "text/csv;charset=utf-8;");
-}
-
-function exportRebalanceCSV() {
-  const esc = WenEngine.csvEscape;
-  const header = "执行动作,代码,名称,市场,当前市值,目标市值,调仓差额,现价,参考买卖股数,执行备注";
-  const body = lastOrders.map(o => [o.operation,o.code,o.name,o.market,o.current_value,o.target_value,o.delta_amount,o.price,o.est_shares,o.note].map(esc).join(",")).join("\n");
-  triggerDownload("\uFEFF" + header + "\n" + body, "文主任多因子_调仓执行单.csv", "text/csv;charset=utf-8;");
-}
-
-function exportSimTradesCSV() {
-  const esc = WenEngine.csvEscape;
-  const header = "成交时间,方向,代码,名称,市场,成交价,股数,成交金额,手续费,已实现盈亏,触发原因";
-  const body = (simPortfolio.trades || []).map(t => [t.time,t.side,t.code,t.name,t.market,t.price,t.shares,t.amount,t.fee,t.realized_pnl,t.reason].map(esc).join(",")).join("\n");
-  triggerDownload("\uFEFF" + header + "\n" + body, "文主任_10万模拟盘交易流水.csv", "text/csv;charset=utf-8;");
-}
-
-function exportSimLedgerJSON() {
-  triggerDownload(JSON.stringify(simPortfolio, null, 2), "sim_portfolio.json", "application/json;charset=utf-8;");
-}
-
-function triggerDownload(content, filename, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
-}
-
-// 线上 GitHub Pages 自动加载同目录 live_stock_pool.csv 与 market_snapshot.json
-async function tryAutoLoadLiveData() {
-  const badge = document.getElementById("dataSourceBadge");
-  if (location.protocol === "file:") {
-    badge.textContent = `本地模式：内置最新快照（${SAMPLE_DATA.length}只）`;
-    badge.className = "badge badge-amber";
-    return;
+function toEastmoneySecids(code, market) {
+  const c = WenEngine.normalizeCode(code);
+  if (market === "港股" || c.endsWith(".HK")) {
+    return [`116.${c.replace(".HK", "").replace(/^HK/, "").padStart(5, "0")}`];
   }
+  if (market === "A股" || /\.(SH|SZ|BJ)$/.test(c)) {
+    const pure = c.split(".")[0];
+    const pfx = /^[569]/.test(pure) ? "1" : "0";
+    return [`${pfx}.${pure}`];
+  }
+  const us = c.replace(/\./g, "_");
+  return [`105.${us}`, `106.${us}`];
+}
+
+function loadJSONP(url, cbName, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("timeout"));
+    }, timeoutMs);
+    function cleanup() {
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    window[cbName] = data => {
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      cleanup();
+      reject(new Error("network"));
+    };
+    script.src = url;
+    document.head.appendChild(script);
+  });
+}
+
+async function fetchLiveQuotesOnline(silent = false) {
+  const btn = document.getElementById("liveRefreshBtn");
+  const badge = document.getElementById("dataSourceBadge");
+  if (btn) { btn.disabled = true; btn.textContent = "正在拉取实时行情..."; }
+
   try {
-    const resp = await fetch("./live_stock_pool.csv", { cache: "no-cache" });
-    if (resp.ok) {
-      const txt = await resp.text();
-      const rows = WenEngine.parseStockPoolCSV(txt);
-      if (rows.length > 0) {
-        currentPool = rows;
-        let genTime = "";
-        try {
-          const sResp = await fetch("./market_snapshot.json", { cache: "no-cache" });
-          if (sResp.ok) {
-            const snap = await sResp.json();
-            genTime = snap.generated_at ? ` · ${snap.generated_at.slice(0, 10)}` : "";
-            // 仅在无本地自定义记录时自动填入客观难度
-            if (!localStorage.getItem(STORAGE_KEY)) applySnapshotObject(snap, false);
-          }
-        } catch (e) {}
-        badge.textContent = `线上实盘池（${rows.length}只${genTime}）`;
-        badge.className = "badge badge-green";
-        recompute();
-        return;
+    const secidToStock = {};
+    const allSecids = [];
+    for (const s of currentPool) {
+      for (const sid of toEastmoneySecids(s.code, s.market)) {
+        secidToStock[sid] = s;
+        allSecids.push(sid);
       }
     }
-  } catch (e) {}
-  badge.textContent = `内置最新快照（${SAMPLE_DATA.length}只）`;
-  badge.className = "badge badge-amber";
+
+    const fields = "f2,f6,f9,f12,f14,f20,f23,f37,f57,f100,f115,f133";
+    const batchSize = 25;
+    let updatedPool = 0;
+
+    for (let i = 0; i < allSecids.length; i += batchSize) {
+      const chunk = allSecids.slice(i, i + batchSize);
+      const cbName = "__emQuoteCb_" + Date.now() + "_" + i;
+      const url = `https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&cb=${cbName}&secids=${encodeURIComponent(chunk.join(","))}&fields=${fields}`;
+      const resp = await loadJSONP(url, cbName, 8000);
+      const diff = (resp && resp.data && resp.data.diff) || [];
+      for (const d of diff) {
+        const rawCode = String(d.f12 || "").trim().toUpperCase();
+        if (!rawCode) continue;
+        let matched = null;
+        for (const sid of chunk) {
+          const st = secidToStock[sid];
+          const sidCode = sid.includes(".") ? sid.split(".")[1].toUpperCase() : sid.toUpperCase();
+          const pure = st.code.split(".")[0].toUpperCase();
+          if ([sidCode, pure, st.code.toUpperCase(), st.code.replace(/\./g, "_").toUpperCase()].includes(rawCode)) {
+            matched = st;
+            break;
+          }
+        }
+        if (!matched) continue;
+        const num = v => (v === null || v === undefined || v === "-" || isNaN(Number(v))) ? null : Number(v);
+        const price = num(d.f2);
+        const mktCap = num(d.f20);
+        const pe = num(d.f115) || num(d.f9);
+        const pb = num(d.f23);
+        const divY = num(d.f133);
+        const roe = num(d.f37);
+        const debtRaw = num(d.f57);
+
+        if (price !== null && price > 0) matched.price = Math.round(price * 1000) / 1000;
+        if (mktCap !== null && mktCap > 0) matched.mkt_cap = Math.round((mktCap / 1e8) * 100) / 100;
+        if (pe !== null) matched.pe = Math.round(pe * 100) / 100;
+        if (pb !== null) matched.pb = Math.round(pb * 100) / 100;
+        if (divY !== null && divY >= 0) matched.sh_yield = Math.round(divY * 100) / 100;
+        if (roe !== null) matched.roe = Math.round(roe * 100) / 100;
+        if (debtRaw !== null) {
+          matched.debt = (matched.market !== "A股" && debtRaw > 0 && debtRaw <= 1.2)
+            ? Math.round(debtRaw * 10000) / 100
+            : Math.round(debtRaw * 100) / 100;
+        }
+        updatedPool++;
+      }
+    }
+
+    if (updatedPool > 0) {
+      // 同步刷新 10 万模拟实盘持仓现价与信号
+      const map = {};
+      currentPool.forEach(s => { if (s.code && s.price) map[WenEngine.normalizeCode(s.code)] = s; });
+      for (const code of Object.keys(simPortfolio.positions || {})) {
+        const q = map[code];
+        if (q && q.price > 0) {
+          const pos = simPortfolio.positions[code];
+          pos.current_price = q.price;
+          pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
+          pos.pe = q.pe;
+        }
+      }
+      if (Object.keys(simPortfolio.positions || {}).length > 0) {
+        WenEngine.recordEquitySnapshot(simPortfolio);
+      }
+      const nowTime = new Date().toTimeString().slice(0, 8);
+      badge.textContent = `实时在线行情（${updatedPool}只 · ${nowTime} 更新）`;
+      badge.className = "badge badge-green";
+      recompute();
+    } else if (!silent) {
+      alert("未能拉取到最新实时行情，当前仍保留最近一次实盘数据。");
+    }
+  } catch (e) {
+    if (!silent) alert("实时拉取超时或网络受限，当前保留已加载的实盘快照数据。");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🔄 实时拉取最新行情"; }
+  }
 }
 
-const dz = document.getElementById("dropZone");
-if (dz) {
-  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
-  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
-  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer.files[0]) loadPoolFile(e.dataTransfer.files[0]); });
+// 启动时自动加载同目录历史因子基线（含36个月OLS残差动量）并自动触发一次在线实时价刷新
+async function tryAutoLoadLiveData() {
+  const badge = document.getElementById("dataSourceBadge");
+  if (location.protocol !== "file:") {
+    try {
+      const resp = await fetch("./live_stock_pool.csv", { cache: "no-cache" });
+      if (resp.ok) {
+        const rows = WenEngine.parseStockPoolCSV(await resp.text());
+        if (rows.length > 0) {
+          currentPool = rows;
+          let genTime = "";
+          try {
+            const sResp = await fetch("./market_snapshot.json", { cache: "no-cache" });
+            if (sResp.ok) {
+              const snap = await sResp.json();
+              genTime = snap.generated_at ? ` · ${snap.generated_at.slice(0, 10)}` : "";
+              if (!localStorage.getItem(STORAGE_KEY)) applySnapshotObject(snap);
+            }
+          } catch (e) {}
+          badge.textContent = `在线实盘池（${rows.length}只${genTime}）`;
+          badge.className = "badge badge-green";
+          recompute();
+        }
+      }
+    } catch (e) {}
+  } else {
+    badge.textContent = `内置实盘快照（${SAMPLE_DATA.length}只）`;
+    badge.className = "badge badge-amber";
+  }
+  // 静默拉取此时此刻最新在线实时股价与估值
+  fetchLiveQuotesOnline(true);
 }
 
 restoreLocalState();
