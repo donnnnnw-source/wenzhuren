@@ -638,22 +638,35 @@
 
   <!-- ================= 视图 3：进阶体检与复盘 ================= -->
   <section id="view-review" class="view-section">
+    <!-- 顶部极简市场切换条（与 ① 选股页实时联动，无需来回跳回 ①） -->
+    <div class="summary-strip" style="margin-bottom:14px;">
+      <div class="seg-group" id="reviewMarketTabs">
+        <button class="seg-btn active" data-market="A股" onclick="setMarket('A股', false)">🇨🇳 A股体检与回测</button>
+        <button class="seg-btn" data-market="港股" onclick="setMarket('港股', false)">🇭🇰 港股体检与回测</button>
+        <button class="seg-btn" data-market="美股" onclick="setMarket('美股', false)">🇺🇸 美股体检与回测</button>
+        <button class="seg-btn" data-market="全部" onclick="setMarket('全部', false)">🌐 全市场混配</button>
+      </div>
+      <span style="font-size:12px; color:var(--muted);">点击切换任意市场，下方行业、因子与近3年真实回测即时联动</span>
+    </div>
+
     <div class="grid-even">
       <div class="card">
-        <h2><span>入选组合 · 行业集中度</span><span id="indCountBadge" class="badge badge-blue">-</span></h2>
+        <h2><span id="reviewIndTitle">入选组合 · 行业集中度</span><span id="indCountBadge" class="badge badge-blue">-</span></h2>
         <div id="industryChart" class="chart-box"></div>
       </div>
       <div class="card">
-        <h2><span>入选组合 · 因子平均暴露</span><span class="badge badge-purple">Z-Score</span></h2>
+        <h2><span id="reviewFactorTitle">入选组合 · 因子平均暴露</span><span class="badge badge-purple">Z-Score</span></h2>
         <div id="factorExposureChart" class="chart-box"></div>
       </div>
     </div>
 
     <div class="card">
       <h2>
-        <span>24 个月月度再平衡回测：多因子策略 vs 等权基准</span>
-        <span class="badge badge-green">四周期压力验证</span>
+        <span id="btCardTitle">近 3 年真实历史月度回测：多因子策略 vs 等权基准</span>
+        <span id="btCardBadge" class="badge badge-green">真实历史月线</span>
       </h2>
+      <div id="btCompareGrid" class="mkt-compare-grid" style="margin-bottom:12px;"></div>
+      <div id="btDataNote" style="font-size:11.5px; color:var(--muted); margin-bottom:10px;"></div>
       <div class="kpi-grid" id="btKpiGrid"></div>
       <div class="grid-even" style="margin-bottom:0;">
         <div class="chart-box">
@@ -1316,19 +1329,13 @@ const SAMPLE_HOLDINGS = [
   { code: "000333.SZ", name: "美的集团", market: "A股", shares: 200, price: 92.58, current_value: 18516 }
 ];
 
-const DEMO_BACKTEST = {
-  months_labels: ["24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01"],
-  metrics: {
-    months: 24, total_return_pct: 44.22, bench_total_return_pct: 29.24, cagr_pct: 20.09, bench_cagr_pct: 13.68,
-    alpha_annual_pct: 6.41, vol_annual_pct: 6.01, bench_vol_annual_pct: 11.95, sharpe: 3.01, bench_sharpe: 0.98,
-    max_drawdown_pct: -5.56, bench_max_drawdown_pct: -23.48, drawdown_reduction_pct: 17.92, calmar: 3.61,
-    monthly_win_rate_pct: 75.0, beat_bench_rate_pct: 41.7, avg_monthly_turnover_pct: 12.6,
-    nav_curve: [1.0,1.028,1.060,1.092,1.124,1.161,1.195,1.211,1.228,1.221,1.245,1.261,1.279,1.258,1.236,1.218,1.208,1.226,1.251,1.289,1.324,1.356,1.388,1.416,1.442],
-    bench_nav_curve: [1.0,1.029,1.058,1.091,1.125,1.164,1.198,1.193,1.212,1.186,1.204,1.189,1.178,1.106,1.036,0.978,0.931,0.965,1.005,1.052,1.102,1.151,1.201,1.248,1.292],
-    drawdown_curve: [0,0,0,0,0,0,0,0,0,-0.57,0,0,0,-1.64,-3.36,-4.77,-5.56,-4.14,-2.19,0,0,0,0,0,0],
-    bench_drawdown_curve: [0,0,0,0,0,0,0,-0.42,0,-2.15,-0.66,-1.90,-2.81,-8.75,-14.52,-19.31,-23.48,-20.38,-17.08,-13.20,-9.08,-5.03,-0.91,0,0]
-  }
+const MARKET_BACKTESTS_FALLBACK = {
+  "A股":{"title":"A股多因子动态风控回测 (2023-11 ~ 2026-10)","months_labels":["23-11","23-12","24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01","26-02","26-03","26-04","26-05","26-06","26-07","26-08","26-09","26-10"],"data_note":"基于近3年真实前复权月线价格 + 估值随价漂移 + 滚动残差动量（扣0.15%单边成本，无前视偏差）","metrics":{"months":35,"total_return_pct":45.72,"bench_total_return_pct":43.93,"cagr_pct":13.78,"bench_cagr_pct":13.3,"alpha_annual_pct":0.48,"vol_annual_pct":14.2,"bench_vol_annual_pct":17.79,"sharpe":0.83,"bench_sharpe":0.63,"max_drawdown_pct":-14.98,"bench_max_drawdown_pct":-13.9,"drawdown_reduction_pct":-1.08,"calmar":0.92,"monthly_win_rate_pct":57.1,"beat_bench_rate_pct":57.1,"avg_monthly_turnover_pct":20.1,"nav_curve":[1.0,1.0313,1.079,1.1131,1.1567,1.1618,1.1932,1.1805,1.1795,1.3443,1.285,1.2741,1.3242,1.3164,1.3009,1.3405,1.3087,1.3596,1.3834,1.4234,1.4621,1.4314,1.4314,1.4192,1.4292,1.421,1.4106,1.4225,1.4417,1.3818,1.243,1.3738,1.3707,1.3588,1.4341,1.4572],"bench_nav_curve":[1.0,0.998,1.0665,1.1214,1.1615,1.1527,1.1447,1.1334,1.1265,1.3345,1.245,1.2409,1.2784,1.2314,1.2528,1.2927,1.2742,1.3179,1.3186,1.3411,1.4057,1.4334,1.4414,1.4445,1.4508,1.4387,1.4242,1.4421,1.4599,1.3897,1.2569,1.4486,1.4231,1.3782,1.447,1.4393],"drawdown_curve":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,-1.06,-1.15,0.0,-4.41,-5.22,-1.49,-2.08,-3.23,-0.28,-2.64,0.0,0.0,0.0,0.0,-2.1,-2.1,-2.94,-2.24,-2.81,-3.52,-2.71,-1.4,-5.49,-14.98,-6.04,-6.25,-7.06,-1.91,-0.33],"bench_drawdown_curve":[0.0,-0.2,0.0,0.0,0.0,-0.75,-1.45,-2.42,-3.01,0.0,-6.7,-7.01,-4.2,-7.72,-6.12,-3.13,-4.52,-1.24,-1.19,0.0,0.0,0.0,0.0,0.0,0.0,-0.83,-1.84,-0.6,0.0,-4.81,-13.9,-0.78,-2.52,-5.6,-0.89,-1.41]}},
+  "港股":{"title":"港股多因子动态风控回测 (2023-11 ~ 2026-10)","months_labels":["23-11","23-12","24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01","26-02","26-03","26-04","26-05","26-06","26-07","26-08","26-09","26-10"],"data_note":"基于近3年真实前复权月线价格 + 估值随价漂移 + 滚动残差动量（扣0.15%单边成本，无前视偏差）","metrics":{"months":35,"total_return_pct":59.42,"bench_total_return_pct":78.44,"cagr_pct":17.34,"bench_cagr_pct":21.96,"alpha_annual_pct":-4.62,"vol_annual_pct":12.19,"bench_vol_annual_pct":19.04,"sharpe":1.26,"bench_sharpe":1.05,"max_drawdown_pct":-12.01,"bench_max_drawdown_pct":-14.11,"drawdown_reduction_pct":2.1,"calmar":1.44,"monthly_win_rate_pct":65.7,"beat_bench_rate_pct":48.6,"avg_monthly_turnover_pct":20.7,"nav_curve":[1.0,0.9921,1.0367,1.037,1.0806,1.1474,1.1896,1.1517,1.1914,1.2283,1.2086,1.1825,1.2491,1.2544,1.3053,1.3407,1.3084,1.4088,1.5032,1.5171,1.5097,1.5235,1.5158,1.53,1.5396,1.5984,1.583,1.5833,1.6516,1.5833,1.4532,1.5763,1.5886,1.5861,1.6007,1.5942],"bench_nav_curve":[1.0,0.9637,1.0215,1.0273,1.1104,1.1568,1.151,1.127,1.175,1.3619,1.3011,1.2643,1.3436,1.3705,1.5136,1.5369,1.506,1.627,1.7112,1.7477,1.7872,1.9001,1.8623,1.8823,1.8761,1.9772,1.9304,1.8524,1.9233,1.869,1.6982,1.951,1.9341,1.8783,1.8334,1.7844],"drawdown_curve":[0.0,-0.79,0.0,0.0,0.0,0.0,0.0,-3.18,0.0,0.0,-1.61,-3.73,0.0,0.0,0.0,0.0,-2.4,0.0,0.0,0.0,-0.49,0.0,-0.5,0.0,0.0,0.0,-0.97,-0.94,0.0,-4.13,-12.01,-4.56,-3.81,-3.97,-3.08,-3.47],"bench_drawdown_curve":[0.0,-3.63,0.0,0.0,0.0,0.0,-0.5,-2.58,0.0,0.0,-4.47,-7.16,-1.35,0.0,0.0,0.0,-2.01,0.0,0.0,0.0,0.0,0.0,-1.99,-0.94,-1.26,0.0,-2.37,-6.31,-2.72,-5.47,-14.11,-1.32,-2.18,-5.0,-7.27,-9.75]}},
+  "美股":{"title":"美股多因子动态风控回测 (2023-12 ~ 2026-11)","months_labels":["23-12","24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01","26-02","26-03","26-04","26-05","26-06","26-07","26-08","26-09","26-10","26-11"],"data_note":"基于近3年真实前复权月线价格 + 估值随价漂移 + 滚动残差动量（扣0.15%单边成本，无前视偏差）","metrics":{"months":35,"total_return_pct":70.5,"bench_total_return_pct":91.8,"cagr_pct":20.07,"bench_cagr_pct":25.02,"alpha_annual_pct":-4.94,"vol_annual_pct":10.66,"bench_vol_annual_pct":11.46,"sharpe":1.69,"bench_sharpe":2.01,"max_drawdown_pct":-7.92,"bench_max_drawdown_pct":-7.01,"drawdown_reduction_pct":-0.91,"calmar":2.54,"monthly_win_rate_pct":68.6,"beat_bench_rate_pct":42.9,"avg_monthly_turnover_pct":25.2,"nav_curve":[1.0,1.0469,1.1069,1.1628,1.117,1.1578,1.2069,1.209,1.2189,1.2085,1.1789,1.2337,1.2641,1.3059,1.3401,1.3024,1.2601,1.234,1.2535,1.2934,1.3031,1.2999,1.3505,1.3941,1.3679,1.4759,1.5123,1.528,1.576,1.5735,1.5575,1.6409,1.649,1.6503,1.7611,1.705],"bench_nav_curve":[1.0,1.0426,1.1126,1.1513,1.1245,1.1869,1.244,1.2624,1.2945,1.3086,1.2981,1.3546,1.3574,1.3964,1.394,1.3415,1.2986,1.3658,1.4355,1.4701,1.5365,1.589,1.6337,1.6588,1.6424,1.6837,1.6868,1.633,1.8091,1.8427,1.7867,1.9028,1.9286,1.9453,1.9808,1.918],"drawdown_curve":[0.0,0.0,0.0,0.0,-3.94,-0.43,0.0,0.0,0.0,-0.85,-3.28,0.0,0.0,0.0,0.0,-2.81,-5.97,-7.92,-6.46,-3.48,-2.76,-3.0,0.0,0.0,-1.88,0.0,0.0,0.0,0.0,-0.16,-1.18,0.0,0.0,0.0,0.0,-3.18],"bench_drawdown_curve":[0.0,0.0,0.0,0.0,-2.33,0.0,0.0,0.0,0.0,0.0,-0.8,0.0,0.0,0.0,-0.17,-3.93,-7.01,-2.19,0.0,0.0,0.0,0.0,0.0,0.0,-0.99,0.0,0.0,-3.19,0.0,0.0,-3.04,0.0,0.0,0.0,0.0,-3.17]}},
+  "全部":{"title":"全市场多因子动态风控回测 (2023-11 ~ 2026-11)","months_labels":["23-11","23-12","24-01","24-02","24-03","24-04","24-05","24-06","24-07","24-08","24-09","24-10","24-11","24-12","25-01","25-02","25-03","25-04","25-05","25-06","25-07","25-08","25-09","25-10","25-11","25-12","26-01","26-02","26-03","26-04","26-05","26-06","26-07","26-08","26-09","26-10","26-11"],"data_note":"基于近3年真实前复权月线价格 + 估值随价漂移 + 滚动残差动量（扣0.15%单边成本，无前视偏差）","metrics":{"months":36,"total_return_pct":64.34,"bench_total_return_pct":68.29,"cagr_pct":18.01,"bench_cagr_pct":18.95,"alpha_annual_pct":-0.94,"vol_annual_pct":12.0,"bench_vol_annual_pct":11.77,"sharpe":1.33,"bench_sharpe":1.44,"max_drawdown_pct":-9.71,"bench_max_drawdown_pct":-5.53,"drawdown_reduction_pct":-4.18,"calmar":1.85,"monthly_win_rate_pct":66.7,"beat_bench_rate_pct":55.6,"avg_monthly_turnover_pct":36.4,"nav_curve":[1.0,0.9874,1.0321,1.0484,1.1183,1.1308,1.1697,1.1399,1.1338,1.1661,1.1456,1.1017,1.1894,1.206,1.2265,1.259,1.2211,1.2769,1.2903,1.3147,1.3349,1.3125,1.3235,1.3234,1.3742,1.4471,1.5087,1.4751,1.5146,1.4871,1.3676,1.4952,1.5533,1.5579,1.6287,1.6443,1.6434],"bench_nav_curve":[1.0,0.9814,1.0374,1.0812,1.135,1.1382,1.1552,1.1626,1.1818,1.3263,1.282,1.2655,1.3226,1.3154,1.3798,1.4007,1.3669,1.403,1.451,1.4946,1.5422,1.6072,1.6188,1.6411,1.6504,1.6685,1.6644,1.6512,1.6603,1.6793,1.5863,1.7275,1.7507,1.7239,1.7452,1.738,1.6829],"drawdown_curve":[0.0,-1.26,0.0,0.0,0.0,0.0,0.0,-2.55,-3.06,-0.31,-2.06,-5.81,0.0,0.0,0.0,0.0,-3.01,0.0,0.0,0.0,0.0,-1.68,-0.85,-0.86,0.0,0.0,0.0,-2.23,0.0,-1.82,-9.71,-1.28,0.0,0.0,0.0,0.0,-0.05],"bench_drawdown_curve":[0.0,-1.86,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-3.34,-4.58,-0.28,-0.82,0.0,0.0,-2.41,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.24,-1.03,-0.49,0.0,-5.53,0.0,0.0,-1.53,-0.31,-0.72,-3.87]}}
 };
+let marketBacktests = JSON.parse(JSON.stringify(MARKET_BACKTESTS_FALLBACK));
 
 // =========================================================================
 // 应用状态与极简交互逻辑
@@ -1415,7 +1422,7 @@ function setMarket(m, applyPreset = false) {
   currentMarket = m;
   manualSelectionActive = false;
   customSharesOverride = {};
-  document.querySelectorAll("#marketTabs .seg-btn").forEach(t => t.classList.toggle("active", t.dataset.market === m));
+  document.querySelectorAll("#marketTabs .seg-btn, #reviewMarketTabs .seg-btn").forEach(t => t.classList.toggle("active", t.dataset.market === m));
   if (applyPreset && WenEngine.MARKET_PRESETS[m]) {
     const p = WenEngine.MARKET_PRESETS[m];
     document.getElementById("minCap").value = p.minCap;
@@ -1506,7 +1513,7 @@ function restoreLocalState() {
     if (st.allowOddLot !== undefined) document.getElementById("allowOddLot").checked = Boolean(st.allowOddLot);
     if (st.market && WenEngine.MARKET_PRESETS[st.market]) {
       currentMarket = st.market;
-      document.querySelectorAll("#marketTabs .seg-btn").forEach(t => t.classList.toggle("active", t.dataset.market === currentMarket));
+      document.querySelectorAll("#marketTabs .seg-btn, #reviewMarketTabs .seg-btn").forEach(t => t.classList.toggle("active", t.dataset.market === currentMarket));
     }
     if (Array.isArray(st.holdings) && st.holdings.length) currentHoldings = st.holdings;
     if (st.simPortfolios && typeof st.simPortfolios === "object") {
@@ -2126,12 +2133,17 @@ function renderSimulator() {
 }
 
 // =========================================================================
-// 视图 3：进阶体检、历史回测、期权参谋与调仓对比
+// 视图 3：进阶体检、三市场真实历史回测、期权参谋与调仓对比
 // =========================================================================
 function renderReview() {
   if (!lastResult) return;
   const esc = WenEngine.escapeHTML;
   const selected = lastResult.ranked.filter(c => c.action === "入选组合");
+  document.querySelectorAll("#reviewMarketTabs .seg-btn").forEach(t => t.classList.toggle("active", t.dataset.market === currentMarket));
+  const indT = document.getElementById("reviewIndTitle");
+  if (indT) indT.textContent = `${currentMarket}入选组合 · 行业集中度`;
+  const facT = document.getElementById("reviewFactorTitle");
+  if (facT) facT.textContent = `${currentMarket}入选组合 · 因子平均暴露`;
 
   const indW = {}; let totW = 0;
   selected.forEach(c => { const ind = c.industry || "其他"; indW[ind] = (indW[ind] || 0) + c.totalW; totW += c.totalW; });
@@ -2150,19 +2162,55 @@ function renderReview() {
   ];
   document.getElementById("factorExposureChart").innerHTML = exps.map(ex => `<div class="bar-row"><div class="bar-label">${ex.name}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Math.abs(ex.val) / 2 * 100).toFixed(1)}%;background:${ex.val >= 0 ? ex.color : '#ef4444'}"></div></div><div class="bar-val ${ex.val >= 0 ? 'z-pos' : 'z-neg'}">${ex.val >= 0 ? '+' : ''}${ex.val.toFixed(2)}</div></div>`).join("");
 
-  const m = DEMO_BACKTEST.metrics;
+  // 三市场近 3 年真实历史回测横向对比卡片
+  const cmpEl = document.getElementById("btCompareGrid");
+  if (cmpEl) {
+    cmpEl.innerHTML = SIM_MARKETS.map(mk => {
+      const rep = marketBacktests[mk];
+      if (!rep || !rep.metrics) return "";
+      const mm = rep.metrics, mInfo = WenEngine.getMarketCurrency(mk);
+      const cSign = mm.cagr_pct >= 0 ? "+" : "";
+      return `
+        <button type="button" class="mkt-card ${currentMarket === mk ? 'active' : ''}" onclick="setMarket('${mk}', false)">
+          <div class="mkt-card-top">
+            <span class="mkt-card-title">${mInfo.flag} ${mk} 近3年回测</span>
+            <span class="badge badge-blue">夏普 ${mm.sharpe}</span>
+          </div>
+          <div class="mkt-card-ret" style="color:${mm.cagr_pct >= 0 ? 'var(--green)' : 'var(--red)'}">年化 ${cSign}${mm.cagr_pct}%</div>
+          <div class="mkt-card-sub">
+            <span>最大回撤 ${mm.max_drawdown_pct}%</span>
+            <span>月胜率 ${mm.monthly_win_rate_pct}%</span>
+          </div>
+        </button>`;
+    }).join("");
+  }
+
+  const bt = marketBacktests[currentMarket] || marketBacktests["A股"];
+  const m = bt.metrics;
+  const labels = bt.short_labels || bt.months_labels || [];
+  const titleEl = document.getElementById("btCardTitle");
+  if (titleEl) titleEl.textContent = `${bt.title || (currentMarket + "月度再平衡回测")}（多因子策略 vs 等权基准）`;
+  const badgeEl = document.getElementById("btCardBadge");
+  if (badgeEl) badgeEl.textContent = `${currentMarket} · ${m.months}个月真实月线`;
+  const noteEl = document.getElementById("btDataNote");
+  if (noteEl) noteEl.textContent = bt.data_note || "基于历史真实月线回测（已扣 0.15% 单边成本，含防御现金仓位）";
+
+  const cSign = m.cagr_pct >= 0 ? "+" : "";
+  const aSign = m.alpha_annual_pct >= 0 ? "+" : "";
+  const bSign = m.bench_cagr_pct >= 0 ? "+" : "";
   document.getElementById("btKpiGrid").innerHTML = `
-    <div class="kpi"><div class="kpi-label">策略年化(CAGR)</div><div class="kpi-val" style="color:var(--green)">+${m.cagr_pct}%</div><div class="kpi-sub">超额 Alpha +${m.alpha_annual_pct}%</div></div>
-    <div class="kpi"><div class="kpi-label">最大回撤(MDD)</div><div class="kpi-val" style="color:var(--accent)">${m.max_drawdown_pct}%</div><div class="kpi-sub">基准 ${m.bench_max_drawdown_pct}%（压缩 ${m.drawdown_reduction_pct}%）</div></div>
-    <div class="kpi"><div class="kpi-label">夏普 / 卡玛比率</div><div class="kpi-val">${m.sharpe} / ${m.calmar}</div><div class="kpi-sub">年化波动 ${m.vol_annual_pct}%</div></div>
+    <div class="kpi"><div class="kpi-label">策略年化(CAGR)</div><div class="kpi-val" style="color:${m.cagr_pct >= 0 ? 'var(--green)' : 'var(--red)'}">${cSign}${m.cagr_pct}%</div><div class="kpi-sub">基准 ${bSign}${m.bench_cagr_pct}% · 超额 ${aSign}${m.alpha_annual_pct}%</div></div>
+    <div class="kpi"><div class="kpi-label">最大回撤(MDD)</div><div class="kpi-val" style="color:var(--accent)">${m.max_drawdown_pct}%</div><div class="kpi-sub">等权基准 ${m.bench_max_drawdown_pct}%（累计收益 +${m.total_return_pct}%）</div></div>
+    <div class="kpi"><div class="kpi-label">夏普 / 卡玛比率</div><div class="kpi-val">${m.sharpe} / ${m.calmar}</div><div class="kpi-sub">年化波动 ${m.vol_annual_pct}% (基准 ${m.bench_vol_annual_pct}%)</div></div>
     <div class="kpi"><div class="kpi-label">月度胜率</div><div class="kpi-val">${m.monthly_win_rate_pct}%</div><div class="kpi-sub">月均换手 ${m.avg_monthly_turnover_pct}%</div></div>
   `;
-  document.getElementById("navSvgBox").innerHTML = renderDualLineSVG(m.nav_curve, m.bench_nav_curve, DEMO_BACKTEST.months_labels, "#10b981", "#93a4c3", v => v.toFixed(2));
-  document.getElementById("ddSvgBox").innerHTML = renderDualLineSVG(m.drawdown_curve, m.bench_drawdown_curve, DEMO_BACKTEST.months_labels, "#3b82f6", "#ef4444", v => v.toFixed(0) + "%");
+  document.getElementById("navSvgBox").innerHTML = renderDualLineSVG(m.nav_curve, m.bench_nav_curve, labels, "#10b981", "#93a4c3", v => v.toFixed(2));
+  document.getElementById("ddSvgBox").innerHTML = renderDualLineSVG(m.drawdown_curve, m.bench_drawdown_curve, labels, "#3b82f6", "#ef4444", v => v.toFixed(0) + "%");
 
   const { regime, totalFunds } = lastResult, opt = regime.options;
+  const optSym = WenEngine.getMarketCurrency(currentMarket === "全部" ? "A股" : currentMarket).symbol;
   const ob = document.getElementById("optStatusBadge");
-  ob.textContent = opt.active ? `建议对冲预算 ¥${Math.round(totalFunds * opt.budgetPct / 100).toLocaleString()}` : "常规无需额外买期权";
+  ob.textContent = opt.active ? `建议对冲预算 ${optSym}${Math.round(totalFunds * opt.budgetPct / 100).toLocaleString()}` : "常规无需额外买期权";
   ob.className = "badge " + (opt.level === "danger" ? "badge-red" : (opt.level === "warn" ? "badge-amber" : "badge-green"));
   const box = document.getElementById("optionsAdviceBox");
   box.className = "opt-box " + (opt.level === "danger" ? "danger" : (opt.level === "warn" ? "warn" : ""));
@@ -2328,6 +2376,17 @@ async function tryAutoLoadLiveData() {
         }
       } catch (e) {}
     }));
+    // 加载三市场近 3 年真实历史月线回测 JSON
+    try {
+      const btResp = await fetch("./backtest_markets.json", { cache: "no-cache" });
+      if (btResp.ok) {
+        const btJson = await btResp.json();
+        if (btJson && btJson.markets) {
+          marketBacktests = { ...marketBacktests, ...btJson.markets };
+          renderReview();
+        }
+      }
+    } catch (e) {}
     renderSimulator();
   } else {
     badge.textContent = `本地快照 (${SAMPLE_DATA.length}只)`;

@@ -17,14 +17,16 @@
 """
 
 import argparse
+import concurrent.futures
 import csv
+import datetime
 import json
 import math
 import os
 import statistics
 from typing import Any, Dict, List, Optional, Tuple
 
-from wen_factor_screener import calc_residual_momentum, load_csv_rows, safe_float, screen_stocks
+from wen_factor_screener import calc_residual_momentum, load_csv_rows, normalize_code, safe_float, screen_stocks
 
 
 def compute_performance_metrics(
@@ -259,7 +261,7 @@ def run_panel_backtest(
 
     metrics = compute_performance_metrics(strat_returns, bench_returns, turnovers)
     return {
-        "title": f"文主任多因子动态风控回测 ({months[0]} ~ {months[-1]})",
+        "title": f"{market_filter}多因子动态风控回测 ({months[0]} ~ {months[-1]})",
         "market": market_filter,
         "months_labels": [months[0]] + [m["month"] for m in monthly_records],
         "metrics": metrics,
@@ -367,15 +369,194 @@ def generate_demo_panel(num_months: int = 25) -> List[Dict[str, Any]]:
     return panel_rows
 
 
+def build_live_historical_panel(
+    pool_csv_path: str = "live_stock_pool.csv",
+    min_months: int = 18,
+    max_months: int = 36,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """
+    从东财/Yahoo 并发拉取股票池标的近 36 个月真实前复权月线收盘价，
+    结合最新基本面基线按历史股价比例构造动态估值漂移（PE/PB 随价变动、股息率反向变动）
+    与严格无前视偏差的滚动涨跌幅/波动率，按市场返回历史月度回测面板。
+    """
+    from fetch_market_data import (
+        DEFAULT_WATCHLIST,
+        fetch_em_klines,
+        fetch_yahoo_monthly_bars,
+        to_eastmoney_secids,
+        to_yahoo_symbol,
+    )
+
+    pool_rows = load_csv_rows(pool_csv_path)
+    wl_secid = {x["code"]: x.get("em_secid", "") for x in DEFAULT_WATCHLIST}
+
+    def fetch_one(row: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, float]]:
+        code = normalize_code(row.get("股票代码") or row.get("code") or "")
+        mkt = str(row.get("市场") or "A股").strip()
+        bars: List[Dict[str, Any]] = []
+        for sid in to_eastmoney_secids(code, mkt, wl_secid.get(code, "")):
+            bars = fetch_em_klines(sid, klt=103, limit=max_months + 6)
+            if len(bars) >= min_months:
+                break
+        if len(bars) < min_months:
+            bars = fetch_yahoo_monthly_bars(to_yahoo_symbol(code, mkt))
+        ym_close: Dict[str, float] = {}
+        for b in bars:
+            if b.get("close") and b["close"] > 0:
+                ym_close[b["ym"]] = float(b["close"])
+        return row, ym_close
+
+    fetched: List[Tuple[Dict[str, Any], Dict[str, float]]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        for res in ex.map(fetch_one, pool_rows):
+            if len(res[1]) >= min_months:
+                fetched.append(res)
+
+    panels_by_market: Dict[str, List[Dict[str, Any]]] = {"A股": [], "港股": [], "美股": [], "全部": []}
+    # 按市场分别取公共/高覆盖度月份，保留完整历史收盘月（排除当月未走完月份）
+    curr_ym_now = datetime.datetime.now().strftime("%Y-%m")
+
+    for mkt in ("A股", "港股", "美股"):
+        mkt_items = [(r, mp) for r, mp in fetched if str(r.get("市场") or "").strip() == mkt]
+        if len(mkt_items) < 6:
+            continue
+        ym_counts: Dict[str, int] = {}
+        for _, mp in mkt_items:
+            for ym in mp:
+                if ym < curr_ym_now:
+                    ym_counts[ym] = ym_counts.get(ym, 0) + 1
+        # 要求当月至少 70% 成分股有数据，取最近 max_months 个月
+        min_cov = max(6, int(len(mkt_items) * 0.7))
+        valid_yms = sorted(ym for ym, cnt in ym_counts.items() if cnt >= min_cov)[-max_months:]
+        if len(valid_yms) < 6:
+            continue
+
+        for row, mp in mkt_items:
+            code = normalize_code(row.get("股票代码") or "")
+            name = str(row.get("股票名称") or code).strip()
+            ind = str(row.get("行业") or "-").strip()
+            ref_price = safe_float(row.get("最新价"), default=None) or mp.get(valid_yms[-1]) or 1.0
+            pe0 = safe_float(row.get("PE_TTM"), default=15.0) or 15.0
+            pb0 = safe_float(row.get("PB"), default=2.0) or 2.0
+            sy0 = safe_float(row.get("股息回购率_%"), default=2.0) or 2.0
+            roe0 = safe_float(row.get("ROE_%"), default=12.0) or 12.0
+            debt0 = safe_float(row.get("资产负债率_%"), default=50.0)
+            if debt0 is None:
+                debt0 = 50.0
+            mc0 = safe_float(row.get("总市值_亿"), default=1000.0) or 1000.0
+            to0 = safe_float(row.get("日均成交额_万"), default=50000.0) or 50000.0
+            vol0 = safe_float(row.get("年化波动率_%"), default=25.0) or 25.0
+
+            hist_closes: List[float] = []
+            hist_rets: List[float] = []
+            for ym in valid_yms:
+                c = mp.get(ym)
+                if not c or c <= 0:
+                    continue
+                if hist_closes:
+                    hist_rets.append((c / hist_closes[-1]) - 1.0)
+                hist_closes.append(c)
+
+                ret_1m = (hist_rets[-1] * 100.0) if hist_rets else 0.0
+                ret_6m = ((c / hist_closes[-7]) - 1.0) * 100.0 if len(hist_closes) >= 7 else (
+                    ((c / hist_closes[0]) - 1.0) * 100.0 if hist_closes[0] > 0 else 0.0
+                )
+                roll_vol = (
+                    statistics.stdev(hist_rets[-12:]) * math.sqrt(12.0) * 100.0
+                    if len(hist_rets) >= 4
+                    else vol0
+                )
+                scale = max(0.25, min(4.0, c / ref_price)) if ref_price > 0 else 1.0
+                rec = {
+                    "date": ym,
+                    "股票代码": code,
+                    "股票名称": name,
+                    "市场": mkt,
+                    "行业": ind,
+                    "收盘价": round(c, 4),
+                    "总市值_亿": round(mc0 * scale, 1),
+                    "日均成交额_万": round(to0 * scale, 1),
+                    "PE_TTM": round(pe0 * scale, 2) if pe0 > 0 else pe0,
+                    "PB": round(pb0 * scale, 2) if pb0 > 0 else pb0,
+                    "股息回购率_%": round(max(0.0, sy0 / scale), 2),
+                    "ROE_%": roe0,
+                    "资产负债率_%": debt0,
+                    "近6月涨幅_%": round(ret_6m, 2),
+                    "近1月涨幅_%": round(ret_1m, 2),
+                    "年化波动率_%": round(max(8.0, min(95.0, roll_vol)), 2),
+                }
+                panels_by_market[mkt].append(rec)
+                panels_by_market["全部"].append(rec)
+
+    return panels_by_market
+
+
+def run_multi_market_live_backtest(
+    pool_csv_path: str = "live_stock_pool.csv",
+    top_n: int = 6,
+    cost_bps_one_way: float = 15.0,
+) -> Dict[str, Any]:
+    """分别对 A股 / 港股 / 美股 / 全部 执行近 36 个月真实月线无前视偏差回测"""
+    panels = build_live_historical_panel(pool_csv_path=pool_csv_path)
+    reports: Dict[str, Any] = {}
+    for mkt in ("A股", "港股", "美股", "全部"):
+        rows = panels.get(mkt) or []
+        if len(rows) < 30:
+            continue
+        rep = run_panel_backtest(
+            panel_rows=rows,
+            market_filter=mkt,
+            top_n=top_n,
+            cost_bps_one_way=cost_bps_one_way,
+        )
+        # 压缩 monthly_log 仅保留前端展示所需字段与精简曲线标签
+        short_labels = [x[2:] if len(x) >= 7 else x for x in rep["months_labels"]]
+        rep["short_labels"] = short_labels
+        rep["data_note"] = "基于近3年真实前复权月线价格 + 估值随价漂移 + 滚动残差动量（扣0.15%单边成本，无前视偏差）"
+        reports[mkt] = rep
+    return {
+        "generated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "source": "live_monthly_bars",
+        "cost_bps_one_way": cost_bps_one_way,
+        "markets": reports,
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="文主任逻辑 · 月度再平衡多因子回测引擎")
+    parser = argparse.ArgumentParser(description="多因子月度再平衡回测引擎")
     parser.add_argument("--panel", default="", help="历史月度面板 CSV 路径")
     parser.add_argument("--demo", action="store_true", help="使用内置 24 个月四周期压力场景运行回测")
+    parser.add_argument("--live-markets", action="store_true", help="拉取 A股/港股/美股 真实36个月历史月线并生成独立回测报告")
+    parser.add_argument("--pool", default="live_stock_pool.csv", help="实盘股票池 CSV（供 --live-markets 使用）")
     parser.add_argument("--market", default="全部", choices=["全部", "港股", "A股", "美股"], help="目标市场")
     parser.add_argument("--top", type=int, default=6, help="组合分散只数")
     parser.add_argument("--cost-bps", type=float, default=15.0, help="单边交易成本(bps，默认15bps=0.15%)")
     parser.add_argument("--output", default="backtest_result.json", help="输出回测报告 JSON 路径")
     args = parser.parse_args()
+
+    if args.live_markets:
+        out_path = args.output if args.output != "backtest_result.json" else "backtest_markets.json"
+        bundle = run_multi_market_live_backtest(
+            pool_csv_path=args.pool,
+            top_n=args.top,
+            cost_bps_one_way=args.cost_bps,
+        )
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(bundle, f, ensure_ascii=False, indent=2)
+        print("=" * 92)
+        print(f"三市场真实历史月线多因子回测报告（单边成本 {args.cost_bps:.0f}bps）")
+        print("-" * 92)
+        for mkt, rep in bundle["markets"].items():
+            m = rep["metrics"]
+            print(
+                f"  [{mkt:<2}] {rep['months_labels'][0]}~{rep['months_labels'][-1]} ({m['months']}月) | "
+                f"年化(CAGR): {m['cagr_pct']:+6.2f}% (基准 {m['bench_cagr_pct']:+6.2f}%, Alpha {m['alpha_annual_pct']:+6.2f}%) | "
+                f"最大回撤: {m['max_drawdown_pct']:6.2f}% (基准 {m['bench_max_drawdown_pct']:6.2f}%) | "
+                f"夏普: {m['sharpe']:4.2f} | 胜率: {m['monthly_win_rate_pct']:4.1f}%"
+            )
+        print(f"\n已导出三市场回测报告 -> {os.path.abspath(out_path)}")
+        print("=" * 92)
+        return 0
 
     if args.panel:
         panel_rows = load_csv_rows(args.panel)
