@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fetch_market_data import DEFAULT_WATCHLIST, fetch_em_batch_quotes, http_get_json
 from paper_trader import (
+    MARKET_CURRENCY,
     calc_buy_quantity,
     compute_portfolio_summary,
     create_empty_portfolio,
@@ -42,9 +43,71 @@ from paper_trader import (
     execute_buy,
     execute_sell,
     get_lot_size,
+    get_market_currency,
     record_equity_snapshot,
 )
 from wen_factor_screener import load_csv_rows, normalize_code, screen_stocks
+
+try:
+    from zoneinfo import ZoneInfo
+except Exception:  # pragma: no cover
+    ZoneInfo = None  # type: ignore
+
+
+MARKET_MONITOR_CONFIG: Dict[str, Dict[str, Any]] = {
+    "A股": {
+        "market": "A股",
+        "ledger": "sim_portfolio.json",
+        "log": "monitor_log.md",
+        "index_secid": "1.000300",
+        "index_name": "沪深300",
+        "yahoo_index": None,
+        "t_plus_1": True,
+        "default_capital": 200000.0,
+        "currency": "CNY",
+        "symbol": "¥",
+    },
+    "港股": {
+        "market": "港股",
+        "ledger": "sim_portfolio_hk.json",
+        "log": "monitor_log_hk.md",
+        "index_secid": "100.HSI",
+        "index_name": "恒生指数",
+        "yahoo_index": "^HSI",
+        "t_plus_1": False,
+        "default_capital": 200000.0,
+        "currency": "HKD",
+        "symbol": "HK$",
+    },
+    "美股": {
+        "market": "美股",
+        "ledger": "sim_portfolio_us.json",
+        "log": "monitor_log_us.md",
+        "index_secid": "100.SPX",
+        "index_name": "标普500",
+        "yahoo_index": "^GSPC",
+        "t_plus_1": False,
+        "default_capital": 200000.0,
+        "currency": "USD",
+        "symbol": "$",
+    },
+}
+
+
+def _to_us_eastern(now: Optional[datetime.datetime] = None) -> datetime.datetime:
+    """将本地时间或带时区时间精确转换为美东时间（自动适配夏令/冬令时）"""
+    dt = now or datetime.datetime.now().astimezone()
+    if dt.tzinfo is None:
+        dt = dt.astimezone()
+    if ZoneInfo is not None:
+        try:
+            return dt.astimezone(ZoneInfo("America/New_York"))
+        except Exception:
+            pass
+    # 兜底：美东夏令时大致 3 月中旬至 11 月初为 UTC-4，其余为 UTC-5
+    utc_dt = dt.astimezone(datetime.timezone.utc)
+    offset_hours = -4 if 4 <= utc_dt.month <= 10 else -5
+    return utc_dt.astimezone(datetime.timezone(datetime.timedelta(hours=offset_hours)))
 
 
 def is_a_share_trading_time(now: Optional[datetime.datetime] = None) -> bool:
@@ -56,23 +119,86 @@ def is_a_share_trading_time(now: Optional[datetime.datetime] = None) -> bool:
     return (930 <= hm <= 1130) or (1300 <= hm <= 1500)
 
 
-def fetch_hs300_realtime(timeout: float = 8.0) -> Optional[Dict[str, Any]]:
-    """拉取沪深 300 指数实时点位与当日涨跌幅"""
-    url = "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=1.000300&fields=f2,f3,f4,f12,f14,f15,f16,f18"
+def is_market_trading_time(market: str, now: Optional[datetime.datetime] = None) -> bool:
+    """判断指定市场（A股 / 港股 / 美股）当前是否处于常规交易时段"""
+    if market == "A股":
+        return is_a_share_trading_time(now)
+    if market == "港股":
+        dt = now or datetime.datetime.now()
+        if dt.weekday() >= 5:
+            return False
+        hm = dt.hour * 100 + dt.minute
+        return (930 <= hm <= 1200) or (1300 <= hm <= 1600)
+    if market == "美股":
+        et = _to_us_eastern(now)
+        if et.weekday() >= 5:
+            return False
+        hm = et.hour * 100 + et.minute
+        return 930 <= hm <= 1600
+    return False
+
+
+def is_market_eod_backup_window(market: str, now: Optional[datetime.datetime] = None) -> Tuple[bool, str]:
+    """
+    判断指定市场是否进入收盘后无损备份窗口，并返回该市场对应的交易日日期字符串：
+    - A股：北京时间 15:05 ~ 15:30
+    - 港股：北京时间 16:05 ~ 16:30
+    - 美股：美东时间 16:05 ~ 16:30 ET（自动兼容夏/冬令时）
+    """
+    if market == "美股":
+        et = _to_us_eastern(now)
+        if et.weekday() >= 5:
+            return False, et.strftime("%Y-%m-%d")
+        hm = et.hour * 100 + et.minute
+        return (1605 <= hm <= 1630), et.strftime("%Y-%m-%d")
+
+    dt = now or datetime.datetime.now()
+    if dt.weekday() >= 5:
+        return False, dt.strftime("%Y-%m-%d")
+    hm = dt.hour * 100 + dt.minute
+    if market == "港股":
+        return (1605 <= hm <= 1630), dt.strftime("%Y-%m-%d")
+    return (1505 <= hm <= 1530), dt.strftime("%Y-%m-%d")
+
+
+def fetch_market_index_realtime(market: str = "A股", timeout: float = 8.0) -> Optional[Dict[str, Any]]:
+    """拉取对应市场基准大盘指数实时点位与涨跌幅（东财优先，美/港失败走 Yahoo 备用）"""
+    cfg = MARKET_MONITOR_CONFIG.get(market, MARKET_MONITOR_CONFIG["A股"])
+    url = f"https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids={cfg['index_secid']}&fields=f2,f3,f4,f12,f14,f15,f16,f18"
     resp = http_get_json(url, timeout=timeout)
     diff = (resp or {}).get("data", {}).get("diff") or []
-    if not diff:
-        return None
-    d = diff[0]
-    try:
-        return {
-            "name": str(d.get("f14") or "沪深300"),
-            "last": float(d["f2"]),
-            "chg_pct": float(d.get("f3") or 0.0),
-            "prev_close": float(d.get("f18") or d["f2"]),
-        }
-    except (KeyError, TypeError, ValueError):
-        return None
+    if diff:
+        d = diff[0]
+        try:
+            last = float(d["f2"])
+            if last > 0:
+                return {
+                    "name": str(d.get("f14") or cfg["index_name"]),
+                    "last": last,
+                    "chg_pct": float(d.get("f3") or 0.0),
+                    "prev_close": float(d.get("f18") or last),
+                }
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    yahoo_sym = cfg.get("yahoo_index")
+    if yahoo_sym:
+        y_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_sym}?range=5d&interval=1d"
+        y_resp = http_get_json(y_url, timeout=timeout)
+        try:
+            meta = y_resp["chart"]["result"][0]["meta"]
+            last = float(meta["regularMarketPrice"])
+            prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or last)
+            chg_pct = ((last / prev) - 1.0) * 100.0 if prev > 0 else 0.0
+            return {"name": cfg["index_name"], "last": round(last, 2), "chg_pct": round(chg_pct, 2), "prev_close": round(prev, 2)}
+        except Exception:
+            pass
+    return None
+
+
+def fetch_hs300_realtime(timeout: float = 8.0) -> Optional[Dict[str, Any]]:
+    """拉取沪深 300 指数实时点位与当日涨跌幅"""
+    return fetch_market_index_realtime("A股", timeout=timeout)
 
 
 def estimate_intraday_difficulty(base_difficulty: float, hs300: Optional[Dict[str, Any]]) -> float:
@@ -96,15 +222,21 @@ def run_autonomous_cycle(
     dry_run: bool = False,
     confirm_ticks: int = 2,
     pending_signals: Optional[Dict[str, Dict[str, Any]]] = None,
+    market: str = "A股",
 ) -> Dict[str, Any]:
     """
-    核心单次巡检与自主模拟决策引擎（支持 30 秒准实时 + 连续 N 拍确认防盘中毛刺）：
+    核心单次巡检与自主模拟决策引擎（支持 A股/港股/美股 30 秒准实时 + 连续 N 拍确认防盘中毛刺）：
     1. 刷新持仓与候选池实时价格
-    2. 扫描持仓卖出信号（严格遵守 A 股 T+1、防重复分批止盈，以及连续 confirm_ticks 拍确认）
+    2. 扫描持仓卖出信号（A股严格 T+1，港/美股 T+0；防重复分批止盈；连续 confirm_ticks 拍确认）
     3. 扫描仓位缺口与择时买进/补仓机会
     """
+    mkt_cfg = MARKET_MONITOR_CONFIG.get(market, MARKET_MONITOR_CONFIG["A股"])
+    sym = mkt_cfg["symbol"]
     today = today_str or datetime.datetime.now().strftime("%Y-%m-%d")
     work_pf = json.loads(json.dumps(portfolio)) if dry_run else portfolio
+    work_pf.setdefault("market", mkt_cfg["market"])
+    work_pf.setdefault("currency", mkt_cfg["currency"])
+    work_pf.setdefault("currency_symbol", sym)
     eff_difficulty = estimate_intraday_difficulty(base_difficulty, hs300)
     cfg = work_pf.get("config") or {}
     req_ticks = max(1, int(confirm_ticks))
@@ -140,10 +272,10 @@ def run_autonomous_cycle(
             if q.get("pe") is not None:
                 pos["pe"] = q["pe"]
 
-    # 2. 执行多因子打分（A股）
+    # 2. 执行对应市场多因子打分
     regime, ranked, _ = screen_stocks(
         rows=updated_pool,
-        market_filter="A股",
+        market_filter=mkt_cfg["market"],
         min_mkt_cap=80.0,
         min_turnover_wan=5000.0,
         difficulty=eff_difficulty,
@@ -172,8 +304,8 @@ def run_autonomous_cycle(
             sig_tracker.pop(code, None)
             continue
 
-        # 严格遵守 A 股 T+1 制度：当日买入仓位当日不可卖出
-        if pos.get("buy_date") == today:
+        # 仅 A 股受 T+1 限制（港股与美股均为 T+0，当日触发经连续确认即可卖出）
+        if mkt_cfg["t_plus_1"] and pos.get("buy_date") == today:
             t1_blocked_notes.append(f"{code} {pos['name']} 触发[{sig['signal']}]，但受 A 股 T+1 限制（今日建仓）需次日执行")
             continue
 
@@ -191,7 +323,7 @@ def run_autonomous_cycle(
 
         if hits < req_ticks:
             pending_warnings.append(
-                f"{code} {pos['name']} 初次触及[{sig['signal']}]（现价¥{sig['current_price']:.2f}，防毛刺确认 {hits}/{req_ticks} 拍）"
+                f"{code} {pos['name']} 初次触及[{sig['signal']}]（现价{sym}{sig['current_price']:.2f}，防毛刺确认 {hits}/{req_ticks} 拍）"
             )
             continue
 
@@ -270,8 +402,12 @@ def run_autonomous_cycle(
 
     return {
         "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "market": mkt_cfg["market"],
+        "currency_symbol": sym,
+        "index_name": mkt_cfg["index_name"],
         "dry_run": dry_run,
         "hs300": hs300,
+        "index_quote": hs300,
         "effective_difficulty": eff_difficulty,
         "regime": regime["regime"],
         "target_position_pct": round(target_pos_pct, 1),
@@ -284,20 +420,23 @@ def run_autonomous_cycle(
 
 def append_monitor_log(log_path: str, result: Dict[str, Any]) -> None:
     s = result["summary"]
-    hs = result.get("hs300")
-    hs_txt = f"{hs['last']:.2f} ({hs['chg_pct']:+.2f}%)" if hs else "未获取"
+    mkt = result.get("market") or s.get("market") or "A股"
+    sym = result.get("currency_symbol") or s.get("currency_symbol") or "¥"
+    idx_name = result.get("index_name") or "大盘指数"
+    idx_q = result.get("index_quote") or result.get("hs300")
+    idx_txt = f"{idx_q['last']:.2f} ({idx_q['chg_pct']:+.2f}%)" if idx_q else "未获取"
     lines = [
-        f"### [{result['timestamp']}] {'[预演] ' if result['dry_run'] else ''}盘中巡检",
-        f"- **沪深300**：{hs_txt} | **动态难度**：{result['effective_difficulty']}/100（{result['regime']}，目标仓位 {result['target_position_pct']}%）",
-        f"- **20万模拟盘状态**：总资产 **¥{s['total_equity']:,.2f}** | 累计收益 **{s['total_pnl']:+,.2f} ({s['total_return_pct']:+.2f}%)** | 仓位 {s['position_pct']}% | 可用现金 ¥{s['cash']:,.2f}",
+        f"### [{result['timestamp']}] {'[预演] ' if result['dry_run'] else ''}{mkt}盘中巡检",
+        f"- **{idx_name}**：{idx_txt} | **动态难度**：{result['effective_difficulty']}/100（{result['regime']}，目标仓位 {result['target_position_pct']}%）",
+        f"- **20万{mkt}模拟盘状态**：总资产 **{sym}{s['total_equity']:,.2f}** | 累计收益 **{sym}{s['total_pnl']:+,.2f} ({s['total_return_pct']:+.2f}%)** | 仓位 {s['position_pct']}% | 可用现金 {sym}{s['cash']:,.2f}",
         f"- **信号统计**：止损 {s['signals_summary']['stop_loss']} | 止盈 {s['signals_summary']['take_profit']} | 止跌企稳 {s['signals_summary']['stabilize']} | 正常持有 {s['signals_summary']['hold']}",
     ]
     if result["actions_taken"]:
         lines.append("- **本轮自主模拟成交**：")
         for tr in result["actions_taken"]:
-            pnl_s = f" | 已实现盈亏 {tr['realized_pnl']:+,.2f}" if tr["side"] == "SELL" else ""
+            pnl_s = f" | 已实现盈亏 {sym}{tr['realized_pnl']:+,.2f}" if tr["side"] == "SELL" else ""
             lines.append(
-                f"  - `{tr['side']}` **{tr['code']} {tr['name']}** {tr['shares']}股 @ ¥{tr['price']:.2f}（{tr['reason']}{pnl_s}）"
+                f"  - `{tr['side']}` **{tr['code']} {tr['name']}** {tr['shares']}股 @ {sym}{tr['price']:.2f}（{tr['reason']}{pnl_s}）"
             )
     else:
         lines.append("- **本轮自主模拟成交**：无触发调仓，维持现有持仓。")
@@ -307,61 +446,77 @@ def append_monitor_log(log_path: str, result: Dict[str, Any]) -> None:
         lines.append(f"- **T+1 风控提示**：{note}")
     lines.append("")
 
-    header = "# 20 万 A 股模拟盘盘中自动监控与自主买卖日志\n\n" if not os.path.exists(log_path) else ""
+    header = f"# 20 万 {mkt}模拟盘盘中自动监控与自主买卖日志\n\n" if not os.path.exists(log_path) else ""
     with open(log_path, "a", encoding="utf-8") as f:
         if header:
             f.write(header)
         f.write("\n".join(lines) + "\n")
 
 
-def run_once_from_disk(args: argparse.Namespace, force_log: bool = True) -> Dict[str, Any]:
-    if os.path.exists(args.ledger):
-        with open(args.ledger, "r", encoding="utf-8") as f:
+def run_once_for_market(
+    market: str,
+    input_csv: str,
+    ledger_path: str,
+    log_path: str,
+    capital: float,
+    difficulty: float,
+    allow_auto_buy: bool = True,
+    dry_run: bool = False,
+    confirm_ticks: int = 2,
+    force_log: bool = True,
+    today_str: Optional[str] = None,
+) -> Dict[str, Any]:
+    mkt_cfg = MARKET_MONITOR_CONFIG.get(market, MARKET_MONITOR_CONFIG["A股"])
+    sym = mkt_cfg["symbol"]
+    if os.path.exists(ledger_path):
+        with open(ledger_path, "r", encoding="utf-8") as f:
             pf = json.load(f)
     else:
-        pf = create_empty_portfolio(args.capital)
+        pf = create_empty_portfolio(capital, market=market)
 
-    pool_rows = load_csv_rows(args.input)
-    watch_items = [x for x in DEFAULT_WATCHLIST if x["market"] == "A股"]
+    pool_rows = load_csv_rows(input_csv)
+    watch_items = [x for x in DEFAULT_WATCHLIST if x["market"] == market]
     known_codes = {x["code"] for x in watch_items}
     for code, pos in pf.get("positions", {}).items():
-        if code not in known_codes and pos.get("market") == "A股":
-            watch_items.append({"code": code, "name": pos["name"], "market": "A股", "industry": pos.get("industry", "-"), "em_secid": ""})
+        if code not in known_codes and pos.get("market") == market:
+            watch_items.append({"code": code, "name": pos["name"], "market": market, "industry": pos.get("industry", "-"), "em_secid": ""})
 
-    hs300 = fetch_hs300_realtime()
+    idx_quote = fetch_market_index_realtime(market)
     live_quotes = fetch_em_batch_quotes(watch_items)
 
     res = run_autonomous_cycle(
         portfolio=pf,
         pool_rows=pool_rows,
         live_quotes=live_quotes,
-        hs300=hs300,
-        base_difficulty=args.difficulty,
-        allow_auto_buy=not args.no_auto_buy,
-        dry_run=args.dry_run,
-        confirm_ticks=args.confirm_ticks,
+        hs300=idx_quote,
+        base_difficulty=difficulty,
+        today_str=today_str,
+        allow_auto_buy=allow_auto_buy,
+        dry_run=dry_run,
+        confirm_ticks=confirm_ticks,
+        market=market,
     )
 
-    if not args.dry_run:
-        with open(args.ledger, "w", encoding="utf-8") as f:
+    if not dry_run:
+        with open(ledger_path, "w", encoding="utf-8") as f:
             json.dump(pf, f, ensure_ascii=False, indent=2)
         if force_log or res["actions_taken"] or res["pending_warnings"] or res["t1_blocked_notes"]:
-            append_monitor_log(args.log, res)
+            append_monitor_log(log_path, res)
 
     s = res["summary"]
-    hs = res.get("hs300")
+    idx_q = res.get("index_quote")
     print("=" * 96, flush=True)
-    print(f"[{res['timestamp']}] A股实时监控与自主模拟盘巡检 {'(DRY-RUN预演)' if args.dry_run else ''}", flush=True)
-    if hs:
-        print(f"大盘沪深300: {hs['last']:.2f} ({hs['chg_pct']:+.2f}%) | 动态难度: {res['effective_difficulty']}/100 -> {res['regime']}", flush=True)
+    print(f"[{res['timestamp']}] {market}({mkt_cfg['currency']}) 实时监控与自主模拟盘巡检 {'(DRY-RUN预演)' if dry_run else ''}", flush=True)
+    if idx_q:
+        print(f"基准指数 {mkt_cfg['index_name']}: {idx_q['last']:.2f} ({idx_q['chg_pct']:+.2f}%) | 动态难度: {res['effective_difficulty']}/100 -> {res['regime']}", flush=True)
     print(
-        f"总资产: ¥{s['total_equity']:,.2f} | 累计盈亏: {s['total_pnl']:+,.2f} ({s['total_return_pct']:+.2f}%) | "
-        f"仓位: {s['position_pct']}% | 现金: ¥{s['cash']:,.2f}",
+        f"总资产: {sym}{s['total_equity']:,.2f} | 累计盈亏: {sym}{s['total_pnl']:+,.2f} ({s['total_return_pct']:+.2f}%) | "
+        f"仓位: {s['position_pct']}% | 现金: {sym}{s['cash']:,.2f}",
         flush=True,
     )
     print(f"信号分布: {s['signals_summary']} | 自主成交: {len(res['actions_taken'])} | 待确认预警: {len(res['pending_warnings'])}", flush=True)
     for tr in res["actions_taken"]:
-        print(f"  [成交] {tr['side']} {tr['code']} {tr['name']} {tr['shares']}股 @ ¥{tr['price']:.2f} ({tr['reason']})", flush=True)
+        print(f"  [成交] {tr['side']} {tr['code']} {tr['name']} {tr['shares']}股 @ {sym}{tr['price']:.2f} ({tr['reason']})", flush=True)
     for warn in res["pending_warnings"]:
         print(f"  [预警] {warn}", flush=True)
     for note in res["t1_blocked_notes"]:
@@ -369,12 +524,30 @@ def run_once_from_disk(args: argparse.Namespace, force_log: bool = True) -> Dict
     print("-" * 96, flush=True)
     for p in s["positions"]:
         print(
-            f"  {p['code']:<10} {p['name']:<8} {p['shares']:>5}股 | 成本:{p['avg_cost']:>7.2f} 现价:{p['current_price']:>7.2f} "
+            f"  {p['code']:<10} {p['name']:<12} {p['shares']:>5}股 | 成本:{p['avg_cost']:>7.2f} 现价:{p['current_price']:>7.2f} "
             f"盈亏:{p['pnl_pct']:>+6.2f}% | [{p['signal']}]",
             flush=True,
         )
     print("=" * 96, flush=True)
     return res
+
+
+def run_once_from_disk(args: argparse.Namespace, force_log: bool = True) -> Dict[str, Any]:
+    mkt = getattr(args, "market", "A股")
+    if mkt == "全部":
+        mkt = "A股"
+    return run_once_for_market(
+        market=mkt,
+        input_csv=args.input,
+        ledger_path=args.ledger,
+        log_path=args.log,
+        capital=args.capital,
+        difficulty=args.difficulty,
+        allow_auto_buy=not args.no_auto_buy,
+        dry_run=args.dry_run,
+        confirm_ticks=args.confirm_ticks,
+        force_log=force_log,
+    )
 
 
 def is_eod_backup_window(now: Optional[datetime.datetime] = None) -> bool:
@@ -435,16 +608,17 @@ def eod_lossless_git_backup(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="A股盘中 30 秒准实时监控与 20 万模拟盘自主买卖引擎")
+    parser = argparse.ArgumentParser(description="A股/港股/美股盘中 30 秒准实时监控与 20 万独立模拟盘自主买卖引擎")
+    parser.add_argument("--market", default="A股", choices=["A股", "港股", "美股", "全部"], help="监控市场（默认 A股；传 全部 同时监控三市场独立账本）")
     parser.add_argument("--once", action="store_true", help="执行一次实时监控与自主决策")
     parser.add_argument("--watch", action="store_true", help="交易时段持续 30 秒准实时轮询盯盘")
     parser.add_argument("--interval", type=int, default=30, help="持续盯盘间隔秒数（默认 30 秒，最低 15 秒）")
     parser.add_argument("--confirm-ticks", type=int, default=2, help="防毛刺连续确认拍数（默认 2 拍即 60 秒确认）")
-    parser.add_argument("--eod-backup", action="store_true", help="交易日 15:05 收盘后自动无损提交并推送至 GitHub")
+    parser.add_argument("--eod-backup", action="store_true", help="各市场收盘后 5 分钟自动无损提交并推送至 GitHub")
     parser.add_argument("--eod-backup-now", action="store_true", help="立即执行一次收盘刷新与无损 GitHub 备份")
     parser.add_argument("--input", default="live_stock_pool.csv", help="基础多因子股票池 CSV")
-    parser.add_argument("--ledger", default="sim_portfolio.json", help="模拟盘账本 JSON")
-    parser.add_argument("--log", default="monitor_log.md", help="监控与自主成交日志路径")
+    parser.add_argument("--ledger", default="", help="单市场模拟盘账本 JSON（留空则按市场自动匹配默认账本）")
+    parser.add_argument("--log", default="", help="单市场监控日志路径（留空则按市场自动匹配默认日志）")
     parser.add_argument("--capital", type=float, default=200000.0, help="若无账本时的初始本金")
     parser.add_argument("--difficulty", type=float, default=60.0, help="基础操作难度")
     parser.add_argument("--no-auto-buy", action="store_true", help="仅监控与执行止盈/止损卖出，不自动买入")
@@ -452,55 +626,102 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_dir = os.path.dirname(os.path.abspath(__file__))
-    backup_files = [os.path.basename(args.ledger), os.path.basename(args.log)]
+    markets = ["A股", "港股", "美股"] if args.market == "全部" else [args.market]
+
+    def get_paths(m: str) -> Tuple[str, str]:
+        cfg = MARKET_MONITOR_CONFIG[m]
+        if len(markets) == 1:
+            return (args.ledger or cfg["ledger"]), (args.log or cfg["log"])
+        return cfg["ledger"], cfg["log"]
 
     if args.eod_backup_now:
-        run_once_from_disk(args, force_log=True)
-        bk = eod_lossless_git_backup(repo_dir, backup_files, dry_run=args.dry_run)
+        all_files: List[str] = []
+        for m in markets:
+            lp, logp = get_paths(m)
+            run_once_for_market(
+                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                capital=args.capital, difficulty=args.difficulty,
+                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                confirm_ticks=args.confirm_ticks, force_log=True,
+            )
+            all_files.extend([os.path.basename(lp), os.path.basename(logp)])
+        bk = eod_lossless_git_backup(repo_dir, all_files, dry_run=args.dry_run)
         print(f"[收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
         return 0 if bk["ok"] else 1
 
     if args.watch:
         interval = max(15, args.interval)
         print(
-            f"[启动 30s 准实时守护盯盘] 交易时段每 {interval} 秒自动巡检（连续 {args.confirm_ticks} 拍确认防毛刺），"
-            f"收盘后自动无损推送GitHub: {'开启(15:05)' if args.eod_backup else '关闭'}...",
+            f"[启动 30s 多市场准实时守护盯盘] 监控市场: {','.join(markets)} | 每 {interval} 秒轮询（连续 {args.confirm_ticks} 拍防毛刺）| "
+            f"各市场收盘后自动无损推送GitHub: {'开启(A股15:05 / 港股16:05 / 美股16:05 ET)' if args.eod_backup else '关闭'}...",
             flush=True,
         )
         last_idle_hour = -1
-        last_logged_slot = ""
-        last_backup_date = ""
+        last_logged_slot: Dict[str, str] = {}
+        last_backup_date: Dict[str, str] = {}
         while True:
-            now = datetime.datetime.now()
-            today_str = now.strftime("%Y-%m-%d")
-            if is_a_share_trading_time(now):
-                slot = f"{now.strftime('%Y-%m-%d %H')}:{'30' if now.minute >= 30 else '00'}"
-                should_log = slot != last_logged_slot
-                try:
-                    run_once_from_disk(args, force_log=should_log)
-                    if should_log:
-                        last_logged_slot = slot
-                except Exception as exc:
-                    print(f"[{now.strftime('%H:%M:%S')}] 本轮巡检异常（下轮自动重试）: {exc}", file=sys.stderr, flush=True)
+            now = datetime.datetime.now().astimezone()
+            any_active = False
+            for m in markets:
+                lp, logp = get_paths(m)
+                if is_market_trading_time(m, now):
+                    any_active = True
+                    slot = f"{now.strftime('%Y-%m-%d %H')}:{'30' if now.minute >= 30 else '00'}"
+                    should_log = slot != last_logged_slot.get(m)
+                    try:
+                        # 美股交易日按美东日期记录净值点与 T+0 日期
+                        mkt_today = _to_us_eastern(now).strftime("%Y-%m-%d") if m == "美股" else now.strftime("%Y-%m-%d")
+                        run_once_for_market(
+                            market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                            capital=args.capital, difficulty=args.difficulty,
+                            allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                            confirm_ticks=args.confirm_ticks, force_log=should_log,
+                            today_str=mkt_today,
+                        )
+                        if should_log:
+                            last_logged_slot[m] = slot
+                    except Exception as exc:
+                        print(f"[{now.strftime('%H:%M:%S')}] [{m}] 本轮巡检异常（下轮自动重试）: {exc}", file=sys.stderr, flush=True)
+                elif args.eod_backup:
+                    in_win, mkt_date = is_market_eod_backup_window(m, now)
+                    if in_win and last_backup_date.get(m) != mkt_date:
+                        try:
+                            print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [{m}] 进入收盘归档窗口({mkt_date})，执行收盘结算与无损 GitHub 备份...", flush=True)
+                            run_once_for_market(
+                                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                                capital=args.capital, difficulty=args.difficulty,
+                                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                                confirm_ticks=args.confirm_ticks, force_log=True,
+                                today_str=mkt_date,
+                            )
+                            bk = eod_lossless_git_backup(
+                                repo_dir, [os.path.basename(lp), os.path.basename(logp)],
+                                date_str=f"{mkt_date}-{m}", dry_run=args.dry_run,
+                            )
+                            print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [{m} 收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
+                            if bk["ok"]:
+                                last_backup_date[m] = mkt_date
+                        except Exception as exc:
+                            print(f"[{now.strftime('%H:%M:%S')}] [{m}] 收盘备份异常: {exc}", file=sys.stderr, flush=True)
+
+            if any_active:
                 time.sleep(interval)
             else:
-                # 每个交易日 15:05 收盘后执行一次最终收盘刷新 + 无损 GitHub 备份推送
-                if args.eod_backup and is_eod_backup_window(now) and last_backup_date != today_str:
-                    try:
-                        print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 进入收盘归档窗口，执行收盘结算与无损 GitHub 备份...", flush=True)
-                        run_once_from_disk(args, force_log=True)
-                        bk = eod_lossless_git_backup(repo_dir, backup_files, date_str=today_str, dry_run=args.dry_run)
-                        print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
-                        if bk["ok"]:
-                            last_backup_date = today_str
-                    except Exception as exc:
-                        print(f"[{now.strftime('%H:%M:%S')}] 收盘备份异常: {exc}", file=sys.stderr, flush=True)
-                elif now.hour != last_idle_hour:
-                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 非 A 股交易时段，低功耗休眠待命中...", flush=True)
+                if now.hour != last_idle_hour:
+                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 当前无开盘市场（{','.join(markets)}），低功耗休眠待命中...", flush=True)
                     last_idle_hour = now.hour
                 time.sleep(60)
     else:
-        run_once_from_disk(args, force_log=True)
+        for m in markets:
+            lp, logp = get_paths(m)
+            mkt_today = _to_us_eastern().strftime("%Y-%m-%d") if m == "美股" else datetime.datetime.now().strftime("%Y-%m-%d")
+            run_once_for_market(
+                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                capital=args.capital, difficulty=args.difficulty,
+                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                confirm_ticks=args.confirm_ticks, force_log=True,
+                today_str=mkt_today,
+            )
         return 0
 
 

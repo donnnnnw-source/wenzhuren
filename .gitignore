@@ -1,3 +1,5 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+AGENTS.md
+PROJECT_MEMORY.md

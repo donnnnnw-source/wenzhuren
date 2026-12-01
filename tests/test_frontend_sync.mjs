@@ -139,4 +139,23 @@ const sum = WenEngine.computePortfolioSummary(pf);
 assert.equal(sum.signals_summary.take_profit, 1);
 assert.ok(sum.total_pnl > 7000);
 
-console.log("[通过] Node.js 前端测试 + 4 组市场/难度矩阵 + 10万模拟实盘与四大买卖信号 100% 一致性校验全部通过！");
+// 5. 校验三市场独立账本币种元数据与沙盒演练隔离防污染
+const pfHK = WenEngine.createEmptyPortfolio(200000, {}, "港股");
+const pfUS = WenEngine.createEmptyPortfolio(200000, {}, "美股");
+assert.equal(pfHK.currency, "HKD");
+assert.equal(pfHK.currency_symbol, "HK$");
+assert.equal(pfUS.currency, "USD");
+assert.equal(pfUS.currency_symbol, "$");
+const sigUS = WenEngine.evaluatePositionSignal({ code: "CVX", market: "美股", avg_cost: 100, current_price: 109, peak_price: 120 });
+assert.equal(sigUS.signal, "移动止盈锁利");
+assert.ok(sigUS.action_hint.includes("$120.00"), "美股信号提示应使用美元符号 $");
+
+// 静态断言：simulateMarketShock 与 simUpdateManualPrice 必须走沙盒副本，绝不写入 saveLocalState
+const shockFn = html.slice(html.indexOf("function simulateMarketShock("), html.indexOf("function setSimViewMode("));
+assert.ok(shockFn.includes("ensureSandboxPortfolio()"), "行情演练必须进入沙盒模式");
+assert.ok(!shockFn.includes("saveLocalState("), "行情演练严禁持久化覆盖真实账本");
+const manualFn = html.slice(html.indexOf("function simUpdateManualPrice("), html.indexOf("function simulateMarketShock("));
+assert.ok(manualFn.includes("ensureSandboxPortfolio()"), "手动改价试算必须进入沙盒模式");
+assert.ok(!manualFn.includes("saveLocalState("), "手动改价试算严禁覆盖真实缓存");
+
+console.log("[通过] Node.js 前端测试 + 4 组市场/难度矩阵 + 三市场独立模拟盘与沙盒防污染校验全部通过！");

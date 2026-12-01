@@ -355,6 +355,63 @@ class TestAutoMonitorTrader(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["status"], "dry_run")
 
+    def test_hk_and_us_t0_and_independent_currency(self):
+        """港股(20万HKD)与美股(20万USD)独立核算本币且遵守 T+0（当日触发连续2拍确认即可止损/止盈）"""
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+
+        # 港股 T+0 验证
+        pf_hk = pt.create_empty_portfolio(200000.0, market="港股")
+        self.assertEqual(pf_hk["currency"], "HKD")
+        self.assertEqual(pf_hk["currency_symbol"], "HK$")
+        pt.execute_buy(pf_hk, "00883.HK", "中国海洋石油", "港股", "石油及天然气", 20.0, 1000, reason="港股建仓")
+        pf_hk["positions"]["00883.HK"]["buy_date"] = "2026-12-01"
+        r1 = amt.run_autonomous_cycle(
+            portfolio=pf_hk, pool_rows=pool, live_quotes={"00883.HK": {"price": 18.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2, market="港股",
+        )
+        self.assertEqual(len(r1["t1_blocked_notes"]), 0)
+        self.assertEqual(len(r1["pending_warnings"]), 1)
+        r2 = amt.run_autonomous_cycle(
+            portfolio=pf_hk, pool_rows=pool, live_quotes={"00883.HK": {"price": 18.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2, market="港股",
+        )
+        self.assertEqual(len(r2["actions_taken"]), 1)
+        self.assertEqual(r2["summary"]["currency"], "HKD")
+        self.assertNotIn("00883.HK", pf_hk["positions"])
+
+        # 美股 T+0 与 1 股起买验证
+        pf_us = pt.create_empty_portfolio(200000.0, market="美股")
+        self.assertEqual(pf_us["currency"], "USD")
+        self.assertEqual(pf_us["currency_symbol"], "$")
+        pt.execute_buy(pf_us, "CVX", "雪佛龙", "美股", "能源", 200.0, 50, reason="美股建仓")
+        pf_us["positions"]["CVX"]["buy_date"] = "2026-12-01"
+        amt.run_autonomous_cycle(
+            portfolio=pf_us, pool_rows=pool, live_quotes={"CVX": {"price": 255.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2, market="美股",
+        )
+        ru2 = amt.run_autonomous_cycle(
+            portfolio=pf_us, pool_rows=pool, live_quotes={"CVX": {"price": 255.0}},
+            today_str="2026-12-01", allow_auto_buy=False, confirm_ticks=2, market="美股",
+        )
+        self.assertEqual(len(ru2["actions_taken"]), 1)
+        self.assertEqual(ru2["summary"]["currency"], "USD")
+        self.assertGreater(ru2["summary"]["realized_pnl"], 2500.0)
+
+    def test_multi_market_trading_and_eod_windows(self):
+        import datetime
+        # 港股 11:45 仍开盘（A股已午休），16:05 进入港股收盘备份窗口
+        self.assertTrue(amt.is_market_trading_time("港股", datetime.datetime(2026, 12, 1, 11, 45)))
+        self.assertFalse(amt.is_market_trading_time("A股", datetime.datetime(2026, 12, 1, 11, 45)))
+        in_hk, d_hk = amt.is_market_eod_backup_window("港股", datetime.datetime(2026, 12, 1, 16, 10))
+        self.assertTrue(in_hk)
+        self.assertEqual(d_hk, "2026-12-01")
+        # 美股（冬令时 UTC-5）：北京时间 23:00 = 美东 10:00（开盘中）；北京时间次日 05:10 = 美东 16:10（收盘备份窗口）
+        tz_bj = datetime.timezone(datetime.timedelta(hours=8))
+        self.assertTrue(amt.is_market_trading_time("美股", datetime.datetime(2026, 12, 1, 23, 0, tzinfo=tz_bj)))
+        in_us, d_us = amt.is_market_eod_backup_window("美股", datetime.datetime(2026, 12, 2, 5, 10, tzinfo=tz_bj))
+        self.assertTrue(in_us)
+        self.assertEqual(d_us, "2026-12-01")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

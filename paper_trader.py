@@ -68,6 +68,19 @@ DEFAULT_SIGNAL_CONFIG: Dict[str, float] = {
 }
 
 
+# 市场币种与交易制度元数据（各市场独立核算本币，绝不混账）
+MARKET_CURRENCY: Dict[str, Dict[str, Any]] = {
+    "A股": {"market": "A股", "currency": "CNY", "symbol": "¥", "name": "人民币", "t_plus": 1, "default_ledger": "sim_portfolio.json"},
+    "港股": {"market": "港股", "currency": "HKD", "symbol": "HK$", "name": "港币", "t_plus": 0, "default_ledger": "sim_portfolio_hk.json"},
+    "美股": {"market": "美股", "currency": "USD", "symbol": "$", "name": "美元", "t_plus": 0, "default_ledger": "sim_portfolio_us.json"},
+}
+
+
+def get_market_currency(market: Optional[str]) -> Dict[str, Any]:
+    m = (market or "A股").strip()
+    return MARKET_CURRENCY.get(m, MARKET_CURRENCY["A股"])
+
+
 def get_lot_size(code: str, market: str) -> int:
     c = normalize_code(code)
     mkt = infer_market(c, market)
@@ -116,12 +129,13 @@ def calc_buy_quantity(
     fee = round(est_cost * fee_rate, 2)
     total_needed = round(est_cost + fee, 2)
 
+    sym = get_market_currency(infer_market(normalize_code(code), market))["symbol"]
     if shares == 0:
         min_one_lot = round(price * lot_size * (1.0 + fee_rate), 2)
-        note = f"不足1手(1手={lot_size}股约需¥{min_one_lot:,.0f})"
+        note = f"不足1手(1手={lot_size}股约需{sym}{min_one_lot:,.0f})"
     elif is_odd_lot:
         min_one_lot = round(price * lot_size, 0)
-        note = f"碎股模拟({shares}股；整手需¥{min_one_lot:,.0f})"
+        note = f"碎股模拟({shares}股；整手需{sym}{min_one_lot:,.0f})"
     else:
         note = f"{lots}手 × {lot_size}股/手" if lot_size > 1 else f"{shares}股(美股1股起)"
 
@@ -252,6 +266,7 @@ def evaluate_position_signal(
     sl_price = round(cost * (1.0 - cfg["stop_loss_pct"] / 100.0), 3)
     trailing_stop_price = round(peak * (1.0 - cfg["trailing_drawdown_pct"] / 100.0), 3)
 
+    sym = get_market_currency(pos.get("market") or infer_market(normalize_code(pos.get("code") or ""), ""))["symbol"]
     if pnl_pct <= -cfg["stop_loss_pct"]:
         signal = "触发止损"
         category = "stop_loss"
@@ -266,7 +281,7 @@ def evaluate_position_signal(
         signal = "移动止盈锁利"
         category = "take_profit"
         level = "amber"
-        action_hint = f"较最高价¥{peak:.2f}已回撤{dd_from_peak_pct:.1f}%，触发移动止盈保护利润"
+        action_hint = f"较最高价{sym}{peak:.2f}已回撤{dd_from_peak_pct:.1f}%，触发移动止盈保护利润"
     elif pnl_pct >= cfg["tp1_pct"]:
         signal = "分批止盈(1/2)"
         category = "take_profit"
@@ -281,7 +296,7 @@ def evaluate_position_signal(
         signal = "正常持有"
         category = "hold"
         level = "muted"
-        action_hint = f"距一档止盈(¥{tp1_price:.2f}) / 硬止损(¥{sl_price:.2f})均处于安全区间"
+        action_hint = f"距一档止盈({sym}{tp1_price:.2f}) / 硬止损({sym}{sl_price:.2f})均处于安全区间"
 
     return {
         "signal": signal,
@@ -300,9 +315,17 @@ def evaluate_position_signal(
     }
 
 
-def create_empty_portfolio(initial_capital: float = 100000.0, config: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+def create_empty_portfolio(
+    initial_capital: float = 100000.0,
+    config: Optional[Dict[str, float]] = None,
+    market: str = "A股",
+) -> Dict[str, Any]:
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    mc = get_market_currency(market)
     return {
+        "market": mc["market"],
+        "currency": mc["currency"],
+        "currency_symbol": mc["symbol"],
         "created_at": now,
         "updated_at": now,
         "initial_capital": round(float(initial_capital), 2),
@@ -359,7 +382,14 @@ def compute_portfolio_summary(portfolio: Dict[str, Any]) -> Dict[str, Any]:
         if dd < max_dd:
             max_dd = dd
 
+    pf_market = portfolio.get("market")
+    if not pf_market and pos_list:
+        pf_market = pos_list[0].get("market") or "A股"
+    mc = get_market_currency(pf_market or "A股")
     return {
+        "market": mc["market"],
+        "currency": portfolio.get("currency") or mc["currency"],
+        "currency_symbol": portfolio.get("currency_symbol") or mc["symbol"],
         "initial_capital": round(init_cap, 2),
         "cash": round(cash, 2),
         "market_value": round(market_val, 2),
@@ -683,8 +713,10 @@ def main() -> int:
             capital=args.capital, top_n=args.top, allow_odd_lot=args.allow_odd_lot,
             skip_unaffordable=args.skip_unaffordable,
         )
+        mc = get_market_currency(args.market)
+        sym = mc["symbol"]
         print("=" * 100)
-        print(f"文主任 10 万模拟建仓与择时信号清单 | 市场: {args.market} | 难度: {args.difficulty:.0f} ({regime['regime']})")
+        print(f"多因子模拟建仓与择时信号清单 | 市场: {args.market} ({mc['currency']}) | 本金: {sym}{args.capital:,.0f} | 难度: {args.difficulty:.0f} ({regime['regime']})")
         print(f"{'代码':<10} {'名称':<12} {'现价':>8} {'建议股数':>8} {'预计金额':>10} {'择时信号':<10} {'参考买点':>8} {'一档止盈':>8} {'硬止损位':>8}")
         print("-" * 100)
         for item in plan:
@@ -695,7 +727,7 @@ def main() -> int:
                 f"{e['tp1_price']:>8.2f} {e['stop_loss_price']:>8.2f}"
             )
         if args.cmd == "build":
-            pf = create_empty_portfolio(args.capital)
+            pf = create_empty_portfolio(args.capital, market=args.market)
             for item in plan:
                 if item["shares"] > 0 and item.get("price"):
                     execute_buy(
@@ -707,7 +739,7 @@ def main() -> int:
                 json.dump(pf, f, ensure_ascii=False, indent=2)
             s = compute_portfolio_summary(pf)
             print("-" * 100)
-            print(f"已完成模拟建仓 -> {os.path.abspath(args.ledger)} | 持仓市值: ¥{s['market_value']:,.2f} | 剩余现金: ¥{s['cash']:,.2f}")
+            print(f"已完成模拟建仓 -> {os.path.abspath(args.ledger)} | 持仓市值: {sym}{s['market_value']:,.2f} | 剩余现金: {sym}{s['cash']:,.2f}")
         print("=" * 100)
         return 0
 
@@ -719,9 +751,10 @@ def main() -> int:
     if args.cmd == "refresh":
         rows = load_csv_rows(args.input)
         summary = refresh_portfolio_prices(pf, rows)
+        sym = summary["currency_symbol"]
         with open(args.ledger, "w", encoding="utf-8") as f:
             json.dump(pf, f, ensure_ascii=False, indent=2)
-        print(f"总资产: ¥{summary['total_equity']:,.2f} | 累计收益: {summary['total_pnl']:+,.2f} ({summary['total_return_pct']:+.2f}%) | 信号统计: {summary['signals_summary']}")
+        print(f"[{summary['market']}] 总资产: {sym}{summary['total_equity']:,.2f} | 累计收益: {sym}{summary['total_pnl']:+,.2f} ({summary['total_return_pct']:+.2f}%) | 信号统计: {summary['signals_summary']}")
         for p in summary["positions"]:
             print(f"  {p['code']} {p['name']} | 成本:{p['avg_cost']} 现价:{p['current_price']} 盈亏:{p['pnl_pct']:+.2f}% | [{p['signal']}] {p['action_hint']}")
     elif args.cmd == "sell":
