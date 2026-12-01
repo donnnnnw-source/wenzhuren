@@ -552,18 +552,12 @@
       </div>
     </div>
 
-    <!-- 折叠工具箱 1：收益曲线与情景演练 -->
+    <!-- 折叠工具箱 1：模拟账户历史净值曲线 -->
     <details class="fold-card">
       <summary>
-        <span>📈 模拟账户净值曲线 &amp; 行情涨跌演练</span>
+        <span>📈 模拟账户历史净值曲线</span>
         <span style="font-size:12px; color:var(--muted); font-weight:400;">点击展开 ▾</span>
       </summary>
-      <div class="toolbar" style="margin-bottom:10px;">
-        <span style="font-size:12.5px; color:var(--muted);">一键模拟行情变化（测试止盈 / 止损 / 止跌触发）：</span>
-        <button class="btn btn-sm" onclick="simulateMarketShock(0.08)">普涨 +8%</button>
-        <button class="btn btn-sm" onclick="simulateMarketShock(-0.08)">回调 -8%</button>
-        <button class="btn btn-sm" onclick="simulateMarketShock('mixed')">个股分化一日</button>
-      </div>
       <div id="simEquitySvg" class="chart-box"></div>
     </details>
 
@@ -1357,7 +1351,6 @@ let simViewMode = "mine"; // 'mine' | 'demo'
 let sandboxPortfolio = null, sandboxActive = false, sandboxMarket = null;
 let lastResult = null;
 let sortState = { key: "rank", asc: true };
-let shockStep = 0;
 let checkedCodes = new Set();
 
 function getActiveMyPf(mkt = activeSimMarket) {
@@ -1525,6 +1518,13 @@ function restoreLocalState() {
       simPortfolios["A股"] = st.simPortfolio;
       simPortfolios["A股"].market = "A股";
     }
+    // 自动清理旧版演练遗留在历史净值曲线里的「演练+」虚假净值点
+    SIM_MARKETS.forEach(m => {
+      const pf = simPortfolios[m];
+      if (pf && Array.isArray(pf.equity_curve)) {
+        pf.equity_curve = pf.equity_curve.filter(pt => pt && !String(pt.date || "").startsWith("演练"));
+      }
+    });
     if (st.activeSimMarket && SIM_MARKETS.includes(st.activeSimMarket)) activeSimMarket = st.activeSimMarket;
     if (Array.isArray(st.checkedCodes)) { checkedCodes = new Set(st.checkedCodes); manualSelectionActive = Boolean(st.manualSelectionActive); }
     if (Array.isArray(st.sopChecks)) document.querySelectorAll("#sopList input[type=checkbox]").forEach((el, i) => { el.checked = Boolean(st.sopChecks[i]); });
@@ -1732,7 +1732,6 @@ function exitSandboxMode(silent = false) {
   sandboxPortfolio = null;
   sandboxActive = false;
   sandboxMarket = null;
-  shockStep = 0;
   if (!silent) renderSimulator();
 }
 
@@ -1890,24 +1889,6 @@ function simUpdateManualPrice(code, val) {
   pos.current_price = Math.round(p * 1000) / 1000;
   pos.peak_price = Math.round(Math.max(pos.peak_price || p, p) * 1000) / 1000;
   WenEngine.recordEquitySnapshot(sb, "试算");
-  renderSimulator();
-}
-
-// 行情涨跌演练：纯沙盒预览，绝不修改真实持仓与本地缓存
-function simulateMarketShock(mode) {
-  const sb = ensureSandboxPortfolio();
-  if (!sb) { alert("当前市场无模拟持仓，请先建仓或切到示范实盘后再演练。"); return; }
-  const codes = Object.keys(sb.positions || {});
-  shockStep++;
-  codes.forEach((code, idx) => {
-    const pos = sb.positions[code];
-    const chg = mode === "mixed" ? [0.09, -0.05, 0.16, -0.09, 0.04, -0.03][(idx + shockStep) % 6] : (Number(mode) || 0);
-    const np = Math.max(0.1, pos.current_price * (1 + chg));
-    pos.current_price = Math.round(np * 1000) / 1000;
-    pos.peak_price = Math.round(Math.max(pos.peak_price || np, np) * 1000) / 1000;
-    pos.ret_1m = Math.round(((pos.ret_1m || 0) + chg * 100) * 10) / 10;
-  });
-  WenEngine.recordEquitySnapshot(sb, `演练+${shockStep}`);
   renderSimulator();
 }
 

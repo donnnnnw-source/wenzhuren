@@ -150,11 +150,9 @@ const sigUS = WenEngine.evaluatePositionSignal({ code: "CVX", market: "美股", 
 assert.equal(sigUS.signal, "移动止盈锁利");
 assert.ok(sigUS.action_hint.includes("$120.00"), "美股信号提示应使用美元符号 $");
 
-// 静态断言：simulateMarketShock 与 simUpdateManualPrice 必须走沙盒副本，绝不写入 saveLocalState
-const shockFn = html.slice(html.indexOf("function simulateMarketShock("), html.indexOf("function setSimViewMode("));
-assert.ok(shockFn.includes("ensureSandboxPortfolio()"), "行情演练必须进入沙盒模式");
-assert.ok(!shockFn.includes("saveLocalState("), "行情演练严禁持久化覆盖真实账本");
-const manualFn = html.slice(html.indexOf("function simUpdateManualPrice("), html.indexOf("function simulateMarketShock("));
+// 静态断言：已彻底移除鸡肋的行情涨跌演练按钮，且手动改价试算必须走沙盒副本绝不写入 saveLocalState
+assert.ok(!html.includes("simulateMarketShock"), "应已彻底移除鸡肋的行情涨跌演练函数与按钮");
+const manualFn = html.slice(html.indexOf("function simUpdateManualPrice("), html.indexOf("function setSimViewMode("));
 assert.ok(manualFn.includes("ensureSandboxPortfolio()"), "手动改价试算必须进入沙盒模式");
 assert.ok(!manualFn.includes("saveLocalState("), "手动改价试算严禁覆盖真实缓存");
 
