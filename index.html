@@ -229,6 +229,26 @@
     border-radius: 6px; padding: 4px 6px; font-size: 12.5px; text-align: left;
   }
 
+  /* 熟人口令门禁锁屏 */
+  .gate-overlay {
+    position: fixed; inset: 0; z-index: 2000;
+    background: radial-gradient(circle at top, #18233c 0%, #0b101b 70%);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .gate-overlay.hidden { display: none; }
+  .gate-card {
+    width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 26px 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+  .gate-card h2 { margin: 0 0 6px; font-size: 19px; }
+  .gate-card p { margin: 0 0 18px; font-size: 12.8px; color: var(--muted); }
+  .gate-input {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 9px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; outline: none;
+  }
+  .gate-input:focus { border-color: var(--accent); }
+  .gate-err { color: #f87171; font-size: 12.5px; min-height: 18px; margin-bottom: 8px; }
+
   /* 使用说明弹窗 */
   .modal-backdrop {
     display: none; position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78);
@@ -247,13 +267,27 @@
 </style>
 </head>
 <body>
-<div class="container">
+<!-- 熟人口令门禁锁屏（未验证前主界面不展示） -->
+<div id="gateOverlay" class="gate-overlay">
+  <div class="gate-card">
+    <h2>🔒 熟人私享 · 投研工作台</h2>
+    <p>本工具仅供内部朋友体验与模拟演练。每个人的模拟账户独立保存在各自设备本地，互不干扰。</p>
+    <input type="text" id="gateNick" class="gate-input" placeholder="输入你的昵称（可选，如：张三）" maxlength="16" />
+    <input type="password" id="gatePass" class="gate-input" placeholder="请输入熟人邀请口令" onkeydown="if(event.key==='Enter') verifyInviteGate()" />
+    <div id="gateErr" class="gate-err"></div>
+    <button class="btn btn-primary" style="width:100%; padding:10px; font-size:14px; font-weight:600;" onclick="verifyInviteGate()">验证进入工作台</button>
+    <div style="margin-top:12px; font-size:11.5px; color:var(--muted); text-align:center;">验证通过后本机 30 天免重复输入 · 仅用于数据研究不构成投资建议</div>
+  </div>
+</div>
+
+<div class="container" id="appMain" style="display:none;">
   <!-- 顶部极简状态栏 -->
   <header>
     <div class="brand">
       <h1>
-        <span>多因子选股与 20 万模拟实盘工作台</span>
+        <span>多因子选股与模拟实盘工作台</span>
         <span id="dataSourceBadge" class="badge badge-amber">加载中...</span>
+        <span id="userNickBadge" class="badge badge-purple">👤 朋友</span>
       </h1>
       <div class="brand-sub">三步看盘：选好股票 → 盯紧模拟收益与买卖信号 → 定期体检复盘</div>
     </div>
@@ -262,6 +296,7 @@
       <button class="btn btn-green" id="liveRefreshBtn" onclick="fetchLiveQuotesOnline(false)">🔄 立即刷新</button>
       <button class="btn btn-primary" onclick="toggleGuideModal(true)">📖 使用说明</button>
       <button class="btn" onclick="resetState()">重置</button>
+      <button class="btn" onclick="lockGate()">锁定</button>
     </div>
   </header>
 
@@ -425,8 +460,20 @@
     </div>
   </section>
 
-  <!-- ================= 视图 2：20 万模拟实盘与买卖信号 ================= -->
+  <!-- ================= 视图 2：模拟实盘与买卖信号 ================= -->
   <section id="view-simulator" class="view-section">
+    <!-- 独立模拟盘 vs 围观示范盘切换栏 -->
+    <div class="summary-strip" style="margin-bottom:14px;">
+      <div class="seg-group">
+        <button class="seg-btn active" id="simModeMine" onclick="setSimViewMode('mine')">💼 我的独立模拟盘</button>
+        <button class="seg-btn" id="simModeDemo" onclick="setSimViewMode('demo')">👀 围观示范实盘（站长20万实时持仓·只读）</button>
+      </div>
+      <div class="toolbar" id="demoActionBar" style="display:none;">
+        <span style="font-size:12px; color:#fbbf24;">当前为只读围观模式，不会改动你的个人账本</span>
+        <button class="btn btn-sm btn-green" onclick="copyDemoToMine()">📋 复制这套持仓到我的模拟盘</button>
+      </div>
+    </div>
+
     <!-- 4 张清晰大字收益卡 -->
     <div class="kpi-grid">
       <div class="kpi">
@@ -554,6 +601,23 @@
           <tbody id="simTradesBody"></tbody>
         </table>
       </div>
+    </details>
+
+    <!-- 折叠工具箱 4：换手机/电脑极简备份码同步 -->
+    <details class="fold-card">
+      <summary>
+        <span>📲 换手机 / 电脑同步我的模拟盘（零服务器备份码）</span>
+        <span style="font-size:12px; color:var(--muted); font-weight:400;">复制发微信，另一台设备一粘贴即恢复 ▾</span>
+      </summary>
+      <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px;">
+        你的模拟盘数据安全保存在当前浏览器本地。如需换到手机或另一台电脑继续看，点击「生成并复制备份码」，在新设备粘贴后点「恢复我的模拟盘」即可。
+      </div>
+      <div class="toolbar" style="margin-bottom:10px;">
+        <button class="btn btn-sm btn-primary" onclick="copySyncCode()">📋 生成并复制备份码</button>
+        <button class="btn btn-sm btn-green" onclick="restoreFromSyncCode()">✅ 粘贴并恢复模拟盘</button>
+        <span id="syncCodeTip" style="font-size:12px; color:#34d399;"></span>
+      </div>
+      <textarea id="syncCodeInput" rows="3" style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:12px; font-family:monospace;" placeholder="点击「生成并复制备份码」会生成同步文本；或把其他设备的备份码粘贴到这里再点恢复..."></textarea>
     </details>
   </section>
 
@@ -1238,6 +1302,8 @@ let currentPool = [...SAMPLE_DATA];
 let currentMarket = "A股";
 let currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
 let simPortfolio = WenEngine.createEmptyPortfolio(200000);
+let hostDemoPortfolio = null;
+let simViewMode = "mine"; // 'mine' | 'demo'
 let lastResult = null;
 let sortState = { key: "rank", asc: true };
 let shockStep = 0;
@@ -1246,8 +1312,12 @@ let manualSelectionActive = false;
 let tableFilterMode = "recommended"; // 默认仅看推荐，界面极简清爽
 let customSharesOverride = {};
 let autoRefreshTimer = null, autoRefreshCountdown = 30, autoRefreshEnabled = false;
+let appInitialized = false;
 
 const STORAGE_KEY = "multifactor_workbench_v5_clean";
+const GATE_STORAGE_KEY = "mf_invite_gate_v1";
+const GATE_SALT = "mf_gate_v1:";
+const GATE_HASH = "bba2de77b8b96098839478c851ae2a6a1afae026ec37bf9101a1c257ce309ee8";
 
 function fmtMoney(n) { return Math.abs(n) >= 10000 ? (n / 10000).toFixed(2) + "万" : Math.round(n).toLocaleString(); }
 function toScore100(z) { return Math.round(Math.max(15, Math.min(98, 55 + (Number(z) || 0) * 28))); }
@@ -1661,22 +1731,79 @@ function simulateMarketShock(mode) {
   WenEngine.recordEquitySnapshot(simPortfolio, `演练+${shockStep}`); renderSimulator(); saveLocalState();
 }
 
+function setSimViewMode(mode) {
+  simViewMode = mode === "demo" ? "demo" : "mine";
+  document.getElementById("simModeMine").classList.toggle("active", simViewMode === "mine");
+  document.getElementById("simModeDemo").classList.toggle("active", simViewMode === "demo");
+  document.getElementById("demoActionBar").style.display = simViewMode === "demo" ? "flex" : "none";
+  renderSimulator();
+}
+
+function copyDemoToMine() {
+  if (!hostDemoPortfolio) { alert("暂未加载到示范持仓数据。"); return; }
+  simPortfolio = JSON.parse(JSON.stringify(hostDemoPortfolio));
+  document.getElementById("simInitCap").value = simPortfolio.initial_capital;
+  setSimViewMode("mine");
+  saveLocalState();
+  alert("已将示范 20 万持仓复制到你的独立模拟盘中，现在你可以自由调整或模拟买卖！");
+}
+
+function copySyncCode() {
+  try {
+    const jsonStr = JSON.stringify(simPortfolio);
+    const bytes = new TextEncoder().encode(jsonStr);
+    let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); });
+    const code = "MF1:" + btoa(bin);
+    const box = document.getElementById("syncCodeInput");
+    box.value = code;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    document.getElementById("syncCodeTip").textContent = "✅ 已生成并复制到剪贴板，发给其他设备粘贴即可恢复";
+  } catch (e) {
+    alert("生成备份码失败。");
+  }
+}
+
+function restoreFromSyncCode() {
+  const raw = (document.getElementById("syncCodeInput").value || "").trim();
+  if (!raw.startsWith("MF1:")) { alert("备份码格式不正确（应以 MF1: 开头）。"); return; }
+  try {
+    const bin = atob(raw.slice(4));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || !parsed.initial_capital) throw new Error("invalid");
+    simPortfolio = parsed;
+    document.getElementById("simInitCap").value = parsed.initial_capital;
+    setSimViewMode("mine");
+    saveLocalState();
+    document.getElementById("syncCodeTip").textContent = "✅ 已成功恢复你的模拟盘账本！";
+  } catch (e) {
+    alert("解析备份码失败，请确认完整复制了整段文本。");
+  }
+}
+
 function renderSimulator() {
   const esc = WenEngine.escapeHTML;
-  const sum = WenEngine.computePortfolioSummary(simPortfolio);
+  const isDemo = simViewMode === "demo";
+  const activePf = isDemo ? (hostDemoPortfolio || WenEngine.createEmptyPortfolio(200000)) : simPortfolio;
+  const sum = WenEngine.computePortfolioSummary(activePf);
+  const mineSum = WenEngine.computePortfolioSummary(simPortfolio);
   const selected = lastResult ? lastResult.ranked.filter(c => checkedCodes.has(c.code)) : [];
   const cfg = getSignalConfigFromUI();
   const sign = sum.total_return_pct >= 0 ? "+" : "";
+  const mSign = mineSum.total_return_pct >= 0 ? "+" : "";
 
-  // 导航微徽章
+  // 导航微徽章始终显示「我的模拟盘」状态
   const nsb = document.getElementById("navSimBadge");
-  const alertCnt = sum.signals_summary.stop_loss + sum.signals_summary.take_profit + sum.signals_summary.stabilize;
-  nsb.textContent = alertCnt > 0 ? `${sign}${sum.total_return_pct.toFixed(2)}% · ${alertCnt}提醒` : `${sign}${sum.total_return_pct.toFixed(2)}%`;
-  nsb.className = "badge " + (sum.signals_summary.stop_loss > 0 ? "badge-red" : (sum.total_pnl >= 0 ? "badge-green" : "badge-amber"));
+  const alertCnt = mineSum.signals_summary.stop_loss + mineSum.signals_summary.take_profit + mineSum.signals_summary.stabilize;
+  nsb.textContent = alertCnt > 0 ? `${mSign}${mineSum.total_return_pct.toFixed(2)}% · ${alertCnt}提醒` : `${mSign}${mineSum.total_return_pct.toFixed(2)}%`;
+  nsb.className = "badge " + (mineSum.signals_summary.stop_loss > 0 ? "badge-red" : (mineSum.total_pnl >= 0 ? "badge-green" : "badge-amber"));
 
   // 4 张大字 KPI
   document.getElementById("simTotalEq").textContent = "¥" + Math.round(sum.total_equity).toLocaleString();
-  document.getElementById("simInitSub").textContent = `初始本金 ¥${Math.round(sum.initial_capital).toLocaleString()} · 交易费 ¥${sum.total_fees.toFixed(0)}`;
+  document.getElementById("simInitSub").textContent = `${isDemo ? "[示范盘只读] " : ""}初始本金 ¥${Math.round(sum.initial_capital).toLocaleString()} · 交易费 ¥${sum.total_fees.toFixed(0)}`;
   const pnlEl = document.getElementById("simTotalPnl");
   pnlEl.textContent = `${sum.total_pnl >= 0 ? "+" : ""}¥${Math.round(sum.total_pnl).toLocaleString()} (${sign}${sum.total_return_pct.toFixed(2)}%)`;
   pnlEl.style.color = sum.total_pnl >= 0 ? "var(--green)" : "var(--red)";
@@ -1696,39 +1823,38 @@ function renderSimulator() {
       activeAlerts.map(p => `<div style="margin-top:4px;"><span class="badge ${clsMap[p.level]}">${esc(p.signal)}</span> <strong>${esc(p.code)} ${esc(p.name)}</strong>（盈亏 ${p.pnl_pct >= 0 ? "+" : ""}${p.pnl_pct}%）— ${esc(p.action_hint)}</div>`).join("");
   } else if (sum.positions.length > 0) {
     bar.className = "alert-bar calm";
-    bar.textContent = `✅ 全部 ${sum.positions.length} 只模拟持仓均处于安全持仓区间，暂无止盈、止损或止跌异动信号。`;
+    bar.textContent = `✅ ${isDemo ? "示范盘" : "我的模拟盘"}全部 ${sum.positions.length} 只持仓均处于安全区间，暂无止盈、止损或止跌异动信号。`;
   } else {
     bar.className = "alert-bar";
-    bar.textContent = "当前尚未建仓，请点击右侧「🚀 建仓已勾选」或前往「① 今日选股与建仓」挑选股票。";
+    bar.textContent = isDemo ? "暂未加载到示范实盘数据（本地离线打开时无远端示范账本）。" : "你的独立模拟盘暂未建仓 — 点击「🚀 建仓已勾选」或切到上方「👀 围观示范实盘」查看 20 万实盘持仓。";
   }
 
   // 持仓监控表
   const bMap = { red: "badge-red", green: "badge-green", amber: "badge-amber", blue: "badge-blue", muted: "badge-muted" };
   document.getElementById("simPositionsBody").innerHTML = sum.positions.length ? sum.positions.map(p => {
     const rc = p.category === "stop_loss" ? "alert-red-row" : (p.category === "take_profit" ? "alert-green-row" : "");
+    const priceCell = isDemo
+      ? `<strong>${p.current_price.toFixed(2)}</strong><div class="sub-txt">成本 ${p.avg_cost.toFixed(2)} · 最高 ${p.peak_price.toFixed(2)}</div>`
+      : `<input type="number" step="0.01" class="inline-input" value="${p.current_price.toFixed(2)}" onchange="simUpdateManualPrice('${esc(p.code)}', this.value)" /><div class="sub-txt">成本 ${p.avg_cost.toFixed(2)} · 最高 ${p.peak_price.toFixed(2)}</div>`;
+    const opsCell = isDemo
+      ? `<span class="badge badge-muted">只读围观</span>`
+      : `<button class="btn btn-sm btn-green" onclick="simSellOne('${esc(p.code)}', 0.5, '止盈减半')">卖半</button> <button class="btn btn-sm btn-red" onclick="simSellOne('${esc(p.code)}', 1.0, '${esc(p.signal)}清仓')">全清</button> <button class="btn btn-sm" onclick="simAddOneLot('${esc(p.code)}')">+1手</button>`;
     return `
       <tr class="${rc}">
         <td class="tl"><strong>${esc(p.name)}</strong><div class="sub-txt"><code>${esc(p.code)}</code> · ${esc(p.buy_date || "")}</div></td>
         <td><strong>${p.shares}</strong></td>
-        <td>
-          <input type="number" step="0.01" class="inline-input" value="${p.current_price.toFixed(2)}" onchange="simUpdateManualPrice('${esc(p.code)}', this.value)" />
-          <div class="sub-txt">成本 ${p.avg_cost.toFixed(2)} · 最高 ${p.peak_price.toFixed(2)}</div>
-        </td>
+        <td>${priceCell}</td>
         <td>¥${Math.round(p.market_value).toLocaleString()}</td>
         <td class="${p.pnl_amount >= 0 ? 'z-pos' : 'z-neg'}">${p.pnl_amount >= 0 ? '+' : ''}¥${Math.round(p.pnl_amount).toLocaleString()}<div class="sub-txt" style="color:inherit">${p.pnl_pct >= 0 ? '+' : ''}${p.pnl_pct.toFixed(2)}%</div></td>
         <td style="font-size:12px; color:#34d399">${p.tp1_price.toFixed(2)} / ${p.tp2_price.toFixed(2)}</td>
         <td style="font-size:12px; color:#f87171">${p.stop_loss_price.toFixed(2)} / <span style="color:#fbbf24">${p.trailing_stop_price.toFixed(2)}</span></td>
         <td class="tc"><span class="badge ${bMap[p.level] || 'badge-muted'}" title="${esc(p.action_hint)}">${esc(p.signal)}</span></td>
-        <td class="tc">
-          <button class="btn btn-sm btn-green" onclick="simSellOne('${esc(p.code)}', 0.5, '止盈减半')">卖半</button>
-          <button class="btn btn-sm btn-red" onclick="simSellOne('${esc(p.code)}', 1.0, '${esc(p.signal)}清仓')">全清</button>
-          <button class="btn btn-sm" onclick="simAddOneLot('${esc(p.code)}')">+1手</button>
-        </td>
+        <td class="tc">${opsCell}</td>
       </tr>`;
-  }).join("") : `<tr><td colspan="9" class="tc" style="color:var(--muted);padding:22px;">模拟盘暂无持仓。</td></tr>`;
+  }).join("") : `<tr><td colspan="9" class="tc" style="color:var(--muted);padding:22px;">${isDemo ? "暂无示范盘持仓。" : "你的独立模拟盘暂无持仓，可前往「① 今日选股与建仓」自由选股建仓。"}</td></tr>`;
 
   // 净值曲线
-  const curve = simPortfolio.equity_curve || [{ date: "初始", equity: sum.initial_capital }];
+  const curve = activePf.equity_curve || [{ date: "初始", equity: sum.initial_capital }];
   const eqArr = curve.map(p => p.equity), baseArr = curve.map(() => sum.initial_capital), lblArr = curve.map(p => p.date);
   document.getElementById("simEquitySvg").innerHTML = renderDualLineSVG(
     eqArr.length >= 2 ? eqArr : [sum.initial_capital, sum.total_equity],
@@ -1755,7 +1881,7 @@ function renderSimulator() {
   }).join("") : `<tr><td colspan="7" class="tc" style="color:var(--muted);padding:14px;">暂无已勾选标的。</td></tr>`;
 
   // 交易流水
-  const trades = [...(simPortfolio.trades || [])].reverse();
+  const trades = [...(activePf.trades || [])].reverse();
   document.getElementById("tradeCountSummary").textContent = `共 ${trades.length} 笔成交 ▾`;
   document.getElementById("simTradesBody").innerHTML = trades.length ? trades.map(t => `
     <tr>
@@ -1922,15 +2048,20 @@ async function fetchLiveQuotesOnline(silent = false) {
     }
     if (updated > 0) {
       const map = {}; currentPool.forEach(s => { if (s.code && s.price) map[WenEngine.normalizeCode(s.code)] = s; });
-      for (const code of Object.keys(simPortfolio.positions || {})) {
-        const q = map[code];
-        if (q && q.price > 0) {
-          const pos = simPortfolio.positions[code];
-          pos.current_price = q.price;
-          pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
-          pos.pe = q.pe;
+      const syncPricesToPf = pf => {
+        if (!pf || !pf.positions) return;
+        for (const code of Object.keys(pf.positions)) {
+          const q = map[code];
+          if (q && q.price > 0) {
+            const pos = pf.positions[code];
+            pos.current_price = q.price;
+            pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
+            pos.pe = q.pe;
+          }
         }
-      }
+      };
+      syncPricesToPf(simPortfolio);
+      syncPricesToPf(hostDemoPortfolio);
       if (Object.keys(simPortfolio.positions || {}).length > 0) WenEngine.recordEquitySnapshot(simPortfolio);
       badge.textContent = `实时行情 ${new Date().toTimeString().slice(0, 8)}`;
       badge.className = "badge badge-green";
@@ -1950,15 +2081,14 @@ async function tryAutoLoadLiveData() {
         if (rows.length > 0) { currentPool = rows; badge.textContent = `在线实盘池 (${rows.length}只)`; badge.className = "badge badge-green"; recompute(); }
       }
     } catch (e) {}
+    // 远端站长 20 万示范账本仅存入只读围观对象，绝不覆盖朋友自己的独立模拟盘
     try {
-      const noPos = Object.keys(simPortfolio.positions || {}).length === 0, noTrades = (simPortfolio.trades || []).length === 0;
-      if (noPos && noTrades) {
-        const pResp = await fetch("./sim_portfolio.json", { cache: "no-cache" });
-        if (pResp.ok) {
-          const pf = await pResp.json();
-          if (pf && pf.initial_capital && Object.keys(pf.positions || {}).length > 0) {
-            simPortfolio = pf; document.getElementById("simInitCap").value = pf.initial_capital; renderSimulator(); saveLocalState();
-          }
+      const pResp = await fetch("./sim_portfolio.json", { cache: "no-cache" });
+      if (pResp.ok) {
+        const pf = await pResp.json();
+        if (pf && pf.initial_capital) {
+          hostDemoPortfolio = pf;
+          renderSimulator();
         }
       }
     } catch (e) {}
@@ -1966,6 +2096,97 @@ async function tryAutoLoadLiveData() {
     badge.textContent = `本地快照 (${SAMPLE_DATA.length}只)`;
   }
   fetchLiveQuotesOnline(true);
+}
+
+// =========================================================================
+// 熟人邀请口令门禁（纯 JS 标准 SHA-256 兼容 HTTPS 与本地打开，30 天免输）
+// =========================================================================
+function sha256HexSync(str) {
+  const utf8 = unescape(encodeURIComponent(str));
+  const words = [];
+  for (let i = 0; i < utf8.length; i++) words[i >> 2] |= utf8.charCodeAt(i) << (24 - (i % 4) * 8);
+  const bitLen = utf8.length * 8;
+  words[bitLen >> 5] |= 0x80 << (24 - (bitLen % 32));
+  words[(((bitLen + 64) >> 9) << 4) + 15] = bitLen;
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+  const w = new Array(64);
+  for (let i = 0; i < words.length; i += 16) {
+    for (let t = 0; t < 16; t++) w[t] = words[i + t] | 0;
+    for (let t = 16; t < 64; t++) {
+      const s0 = rotr(7, w[t - 15]) ^ rotr(18, w[t - 15]) ^ (w[t - 15] >>> 3);
+      const s1 = rotr(17, w[t - 2]) ^ rotr(19, w[t - 2]) ^ (w[t - 2] >>> 10);
+      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let t = 0; t < 64; t++) {
+      const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e), ch = (e & f) ^ (~e & g);
+      const tmp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+      const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a), maj = (a & b) ^ (a & c) ^ (b & c);
+      const tmp2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + tmp1) | 0; d = c; c = b; b = a; a = (tmp1 + tmp2) | 0;
+    }
+    H = [(H[0]+a)|0,(H[1]+b)|0,(H[2]+c)|0,(H[3]+d)|0,(H[4]+e)|0,(H[5]+f)|0,(H[6]+g)|0,(H[7]+h)|0];
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+function enterWorkbench(nick) {
+  document.getElementById("gateOverlay").classList.add("hidden");
+  document.getElementById("appMain").style.display = "block";
+  const nb = document.getElementById("userNickBadge");
+  if (nb) nb.textContent = "👤 " + (nick || "朋友");
+  if (!appInitialized) {
+    appInitialized = true;
+    restoreLocalState();
+    recompute();
+    tryAutoLoadLiveData();
+    toggleAutoRefresh30s(true);
+  }
+}
+
+function verifyInviteGate() {
+  const pass = (document.getElementById("gatePass").value || "").trim();
+  const nick = (document.getElementById("gateNick").value || "").trim() || "朋友";
+  const errEl = document.getElementById("gateErr");
+  if (!pass) { errEl.textContent = "请输入熟人邀请口令"; return; }
+  const digest = sha256HexSync(GATE_SALT + pass);
+  if (digest !== GATE_HASH) {
+    errEl.textContent = "口令不正确，请联系朋友确认后再试";
+    return;
+  }
+  errEl.textContent = "";
+  try {
+    localStorage.setItem(GATE_STORAGE_KEY, JSON.stringify({
+      hash: GATE_HASH, nick, expiresAt: Date.now() + 30 * 24 * 3600 * 1000
+    }));
+  } catch (e) {}
+  enterWorkbench(nick);
+}
+
+function lockGate() {
+  try { localStorage.removeItem(GATE_STORAGE_KEY); } catch (e) {}
+  toggleAutoRefresh30s(false);
+  document.getElementById("appMain").style.display = "none";
+  document.getElementById("gatePass").value = "";
+  document.getElementById("gateErr").textContent = "";
+  document.getElementById("gateOverlay").classList.remove("hidden");
+}
+
+function checkGateOnLoad() {
+  try {
+    const raw = localStorage.getItem(GATE_STORAGE_KEY);
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && obj.hash === GATE_HASH && Number(obj.expiresAt) > Date.now()) {
+        enterWorkbench(obj.nick || "朋友");
+        return;
+      }
+    }
+  } catch (e) {}
+  document.getElementById("gateOverlay").classList.remove("hidden");
+  document.getElementById("appMain").style.display = "none";
 }
 
 function toggleAutoRefresh30s(forceState = null) {
@@ -1985,10 +2206,7 @@ function toggleAutoRefresh30s(forceState = null) {
   }
 }
 
-restoreLocalState();
-recompute();
-tryAutoLoadLiveData();
-toggleAutoRefresh30s(true);
+checkGateOnLoad();
 </script>
 </body>
 </html>
