@@ -476,17 +476,21 @@
     <!-- 三市场独立收益总览与一键切换（A股 ¥20万 / 港股 HK$20万 / 美股 $20万，本币独立核算） -->
     <div class="mkt-compare-grid" id="simMarketCompareGrid"></div>
 
-    <!-- 独立模拟盘 vs 围观示范盘切换栏 -->
-    <div class="summary-strip" style="margin-bottom:12px;">
+    <!-- 独立模拟盘 vs 示范盘 v1 / v2 3个月赛马切换栏 -->
+    <div class="summary-strip" style="margin-bottom:10px;">
       <div class="seg-group">
         <button class="seg-btn active" id="simModeMine" onclick="setSimViewMode('mine')">💼 我的独立模拟盘</button>
-        <button class="seg-btn" id="simModeDemo" onclick="setSimViewMode('demo')">👀 示范实盘（20万实时持仓·只读）</button>
+        <button class="seg-btn" id="simModeDemo" onclick="setSimViewMode('demo')">🏆 示范盘 v1（基准）</button>
+        <button class="seg-btn" id="simModeDemoV2" onclick="setSimViewMode('demo_v2')">🚀 示范盘 v2（升级挑战）</button>
       </div>
       <div class="toolbar" id="demoActionBar" style="display:none;">
-        <span style="font-size:12px; color:#fbbf24;">当前为只读围观模式，不会改动你的个人账本</span>
+        <span id="demoModeHint" style="font-size:12px; color:#fbbf24;">当前为只读围观模式，不会改动你的个人账本</span>
         <button class="btn btn-sm btn-green" onclick="copyDemoToMine()">📋 复制该市场持仓到我的模拟盘</button>
       </div>
     </div>
+
+    <!-- v1 基准 vs v2 升级挑战 3个月实时赛马战报条 -->
+    <div id="raceCompareBar" style="display:none; margin-bottom:12px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:9px 14px; font-size:12.5px;"></div>
 
     <!-- 沙盒演练保护提示条（演练/试算绝不污染真实持仓与历史最高价） -->
     <div id="sandboxBanner" class="sandbox-banner">
@@ -910,16 +914,21 @@ const WenEngine = (() => {
     const trailPrice = r3(peak * (1 - cfg.trailing_drawdown_pct / 100));
 
     const sym = getMarketCurrency(pos.market || inferMarket(pos.code, "")).symbol;
+    const trailingOnly = String(cfg.tp_mode || "tiered") === "trailing_only" || Number(cfg.tp1_pct) >= 999;
     let signal = "正常持有", category = "hold", level = "muted", actionHint = "";
     if (pnlPct <= -cfg.stop_loss_pct) { signal = "触发止损"; category = "stop_loss"; level = "red"; actionHint = "跌破硬止损线，建议果断控险卖出"; }
-    else if (pnlPct >= cfg.tp2_pct) { signal = "强止盈落袋"; category = "take_profit"; level = "green"; actionHint = `浮盈达+${pnlPct.toFixed(1)}%，建议大部或全部落袋`; }
+    else if (!trailingOnly && pnlPct >= cfg.tp2_pct) { signal = "强止盈落袋"; category = "take_profit"; level = "green"; actionHint = `浮盈达+${pnlPct.toFixed(1)}%，建议大部或全部落袋`; }
     else if (peakPnlPct >= cfg.trailing_start_pct && ddFromPeakPct >= cfg.trailing_drawdown_pct) { signal = "移动止盈锁利"; category = "take_profit"; level = "amber"; actionHint = `较最高价${sym}${peak.toFixed(2)}回撤${ddFromPeakPct.toFixed(1)}%，触发锁利`; }
-    else if (pnlPct >= cfg.tp1_pct) { signal = "分批止盈(1/2)"; category = "take_profit"; level = "green"; actionHint = `浮盈达+${pnlPct.toFixed(1)}%，建议先卖一半锁利`; }
+    else if (!trailingOnly && pnlPct >= cfg.tp1_pct) { signal = "分批止盈(1/2)"; category = "take_profit"; level = "green"; actionHint = `浮盈达+${pnlPct.toFixed(1)}%，建议先卖一半锁利`; }
     else if ((pnlPct <= -3.0 || ret6m <= -5.0) && ret1m >= -1.0 && (valZ >= 0.2 || (pe !== null && pe > 0 && pe <= 15))) { signal = "止跌企稳信号"; category = "stabilize"; level = "blue"; actionHint = "估值安全垫高且短线跌幅收窄，可观察或小幅补仓"; }
-    else { actionHint = `安全区间（止盈${sym}${tp1Price.toFixed(2)} / 止损${sym}${slPrice.toFixed(2)}）`; }
+    else {
+      actionHint = trailingOnly
+        ? `v2凸性持有（无顶 · 盈利+${cfg.trailing_start_pct}%后启${cfg.trailing_drawdown_pct}%移动锁利 / 止损${sym}${slPrice.toFixed(2)}）`
+        : `安全区间（止盈${sym}${tp1Price.toFixed(2)} / 止损${sym}${slPrice.toFixed(2)}）`;
+    }
 
     return {
-      signal, category, level, current_price: r3(curr), peak_price: r3(peak),
+      signal, category, level, trailing_only: trailingOnly, current_price: r3(curr), peak_price: r3(peak),
       pnl_pct: r2(pnlPct), peak_pnl_pct: r2(peakPnlPct), dd_from_peak_pct: r2(ddFromPeakPct),
       tp1_price: tp1Price, tp2_price: tp2Price, stop_loss_price: slPrice, trailing_stop_price: trailPrice, action_hint: actionHint
     };
@@ -1168,9 +1177,9 @@ const WenEngine = (() => {
   }
 
   const MARKET_CURRENCY = {
-    "A股": { market: "A股", currency: "CNY", symbol: "¥", name: "人民币", flag: "🇨🇳", tPlus: 1, demoFile: "./sim_portfolio.json" },
-    "港股": { market: "港股", currency: "HKD", symbol: "HK$", name: "港币", flag: "🇭🇰", tPlus: 0, demoFile: "./sim_portfolio_hk.json" },
-    "美股": { market: "美股", currency: "USD", symbol: "$", name: "美元", flag: "🇺🇸", tPlus: 0, demoFile: "./sim_portfolio_us.json" }
+    "A股": { market: "A股", currency: "CNY", symbol: "¥", name: "人民币", flag: "🇨🇳", tPlus: 1, demoFile: "./sim_portfolio.json", demoV2File: "./sim_portfolio_v2_a.json" },
+    "港股": { market: "港股", currency: "HKD", symbol: "HK$", name: "港币", flag: "🇭🇰", tPlus: 0, demoFile: "./sim_portfolio_hk.json", demoV2File: "./sim_portfolio_v2_hk.json" },
+    "美股": { market: "美股", currency: "USD", symbol: "$", name: "美元", flag: "🇺🇸", tPlus: 0, demoFile: "./sim_portfolio_us.json", demoV2File: "./sim_portfolio_v2_us.json" }
   };
 
   function getMarketCurrency(market) {
@@ -1353,8 +1362,9 @@ let currentMarket = "A股";
 let currentHoldings = JSON.parse(JSON.stringify(SAMPLE_HOLDINGS));
 let simPortfolios = createDefaultSimPortfolios();
 let hostDemoPortfolios = { "A股": null, "港股": null, "美股": null };
+let hostDemoV2Portfolios = { "A股": null, "港股": null, "美股": null };
 let activeSimMarket = "A股";
-let simViewMode = "mine"; // 'mine' | 'demo'
+let simViewMode = "mine"; // 'mine' | 'demo' | 'demo_v2'
 let sandboxPortfolio = null, sandboxActive = false, sandboxMarket = null;
 let lastResult = null;
 let sortState = { key: "rank", asc: true };
@@ -1371,9 +1381,10 @@ function getActiveMyPf(mkt = activeSimMarket) {
   simPortfolios[m].currency_symbol = mc.symbol;
   return simPortfolios[m];
 }
-function getActiveDemoPf(mkt = activeSimMarket) {
+function getActiveDemoPf(mkt = activeSimMarket, version = null) {
   const m = SIM_MARKETS.includes(mkt) ? mkt : "A股";
-  return hostDemoPortfolios[m] || null;
+  const ver = version || (simViewMode === "demo_v2" ? "v2" : "v1");
+  return ver === "v2" ? (hostDemoV2Portfolios[m] || null) : (hostDemoPortfolios[m] || null);
 }
 let manualSelectionActive = false;
 let tableFilterMode = "recommended"; // 默认仅看推荐，界面极简清爽
@@ -1744,7 +1755,8 @@ function exitSandboxMode(silent = false) {
 
 function ensureSandboxPortfolio() {
   if (sandboxActive && sandboxPortfolio && sandboxMarket === activeSimMarket) return sandboxPortfolio;
-  const basePf = simViewMode === "demo" ? getActiveDemoPf(activeSimMarket) : getActiveMyPf(activeSimMarket);
+  const isDemoAny = simViewMode === "demo" || simViewMode === "demo_v2";
+  const basePf = isDemoAny ? getActiveDemoPf(activeSimMarket) : getActiveMyPf(activeSimMarket);
   if (!basePf || !Object.keys(basePf.positions || {}).length) return null;
   sandboxPortfolio = JSON.parse(JSON.stringify(basePf));
   sandboxActive = true;
@@ -1753,7 +1765,7 @@ function ensureSandboxPortfolio() {
 }
 
 function recalibratePeakPrices() {
-  if (simViewMode === "demo") { alert("示范盘为只读数据，无需手动校准。"); return; }
+  if (simViewMode !== "mine") { alert("示范盘为只读数据，无需手动校准。"); return; }
   exitSandboxMode(true);
   const pf = getActiveMyPf(activeSimMarket);
   const codes = Object.keys(pf.positions || {});
@@ -1789,7 +1801,7 @@ function updateSimConfig() {
 }
 
 function resetSimPortfolio() {
-  if (simViewMode === "demo") { alert("示范盘为只读模式，如需清空请先切回「我的独立模拟盘」。"); return; }
+  if (simViewMode !== "mine") { alert("示范盘为只读模式，如需清空请先切回「我的独立模拟盘」。"); return; }
   exitSandboxMode(true);
   const cap = Math.max(1000, Number(document.getElementById("simInitCap").value) || 200000);
   simPortfolios[activeSimMarket] = WenEngine.createEmptyPortfolio(cap, getSignalConfigFromUI(), activeSimMarket);
@@ -1900,24 +1912,34 @@ function simUpdateManualPrice(code, val) {
 }
 
 function setSimViewMode(mode) {
-  simViewMode = mode === "demo" ? "demo" : "mine";
+  simViewMode = (mode === "demo" || mode === "demo_v2") ? mode : "mine";
   exitSandboxMode(true);
   document.getElementById("simModeMine").classList.toggle("active", simViewMode === "mine");
   document.getElementById("simModeDemo").classList.toggle("active", simViewMode === "demo");
-  document.getElementById("demoActionBar").style.display = simViewMode === "demo" ? "flex" : "none";
+  const v2Btn = document.getElementById("simModeDemoV2");
+  if (v2Btn) v2Btn.classList.toggle("active", simViewMode === "demo_v2");
+  const isDemoAny = simViewMode === "demo" || simViewMode === "demo_v2";
+  document.getElementById("demoActionBar").style.display = isDemoAny ? "flex" : "none";
+  const hint = document.getElementById("demoModeHint");
+  if (hint) {
+    hint.textContent = simViewMode === "demo_v2"
+      ? "🚀 v2升级挑战盘（74只池 · 金融负债修正 · 凸性移动止盈 · 美股90%双体制 · 只读）"
+      : "🏆 v1现行基准示范盘（只读围观，不会改动你的个人账本）";
+  }
   renderSimulator();
 }
 
 function copyDemoToMine() {
   const demoPf = getActiveDemoPf(activeSimMarket);
-  if (!demoPf) { alert(`暂未加载到 ${activeSimMarket} 示范持仓数据。`); return; }
+  const verLabel = simViewMode === "demo_v2" ? "v2升级挑战" : "v1基准";
+  if (!demoPf) { alert(`暂未加载到 ${activeSimMarket} ${verLabel}示范持仓数据。`); return; }
   exitSandboxMode(true);
   simPortfolios[activeSimMarket] = JSON.parse(JSON.stringify(demoPf));
   document.getElementById("simInitCap").value = simPortfolios[activeSimMarket].initial_capital;
   setSimViewMode("mine");
   saveLocalState();
   const mc = WenEngine.getMarketCurrency(activeSimMarket);
-  alert(`已将 ${activeSimMarket}（${mc.symbol}20万）示范持仓复制到你的独立模拟盘中，并覆盖了旧缓存！`);
+  alert(`已将 ${activeSimMarket}（${verLabel} · ${mc.symbol}20万）持仓复制到你的独立模拟盘中！`);
 }
 
 function copySyncCode() {
@@ -1970,7 +1992,8 @@ function restoreFromSyncCode() {
 
 function renderSimulator() {
   const esc = WenEngine.escapeHTML;
-  const isDemo = simViewMode === "demo";
+  const isDemo = simViewMode === "demo" || simViewMode === "demo_v2";
+  const demoVer = simViewMode === "demo_v2" ? "v2" : "v1";
   const isSandbox = sandboxActive && sandboxPortfolio && sandboxMarket === activeSimMarket;
   const mc = WenEngine.getMarketCurrency(activeSimMarket);
   const sym = mc.symbol;
@@ -1980,17 +2003,18 @@ function renderSimulator() {
   if (compareGrid) {
     compareGrid.innerHTML = SIM_MARKETS.map(m => {
       const mInfo = WenEngine.getMarketCurrency(m);
-      const pfObj = isDemo ? (getActiveDemoPf(m) || WenEngine.createEmptyPortfolio(200000, {}, m)) : getActiveMyPf(m);
+      const pfObj = isDemo ? (getActiveDemoPf(m, demoVer) || WenEngine.createEmptyPortfolio(200000, {}, m)) : getActiveMyPf(m);
       const s = WenEngine.computePortfolioSummary(pfObj);
       const rSign = s.total_return_pct >= 0 ? "+" : "";
       const pSign = s.total_pnl >= 0 ? "+" : "";
       const alerts = s.signals_summary.stop_loss + s.signals_summary.take_profit + s.signals_summary.stabilize;
       const badgeCls = s.signals_summary.stop_loss > 0 ? "badge-red" : (alerts > 0 ? "badge-amber" : "badge-muted");
       const statusTxt = s.positions.length === 0 ? "未建仓" : (alerts > 0 ? `${alerts}条信号` : `持有${s.positions.length}只`);
+      const tagStr = isDemo ? (demoVer === "v2" ? "v2挑战" : "v1基准") : mInfo.currency;
       return `
         <button type="button" class="mkt-card ${activeSimMarket === m ? 'active' : ''}" onclick="setActiveSimMarket('${m}')">
           <div class="mkt-card-top">
-            <span class="mkt-card-title">${mInfo.flag} ${m}模拟 · ${mInfo.currency}</span>
+            <span class="mkt-card-title">${mInfo.flag} ${m}模拟 · ${tagStr}</span>
             <span class="badge ${badgeCls}">${statusTxt}</span>
           </div>
           <div class="mkt-card-ret" style="color:${s.total_pnl >= 0 ? 'var(--green)' : 'var(--red)'}">${rSign}${s.total_return_pct.toFixed(2)}%</div>
@@ -2002,11 +2026,35 @@ function renderSimulator() {
     }).join("");
   }
 
+  // 1.5 渲染「🏁 v1基准 vs v2升级 3个月实时赛马战报条」
+  const raceBar = document.getElementById("raceCompareBar");
+  if (raceBar) {
+    const hasRace = SIM_MARKETS.some(m => hostDemoPortfolios[m] && hostDemoV2Portfolios[m]);
+    if (hasRace) {
+      raceBar.style.display = "block";
+      const itemsHtml = SIM_MARKETS.map(m => {
+        const p1 = hostDemoPortfolios[m], p2 = hostDemoV2Portfolios[m];
+        if (!p1 || !p2) return "";
+        const s1 = WenEngine.computePortfolioSummary(p1), s2 = WenEngine.computePortfolioSummary(p2);
+        const r1 = s1.total_return_pct, r2 = s2.total_return_pct;
+        const diff = (r2 - r1).toFixed(2);
+        const winBadge = r2 > r1 + 0.01
+          ? `<span class="badge badge-green">v2领先 +${diff}%</span>`
+          : (r1 > r2 + 0.01 ? `<span class="badge badge-blue">v1领先 +${(r1 - r2).toFixed(2)}%</span>` : `<span class="badge badge-muted">持平</span>`);
+        const mInfo = WenEngine.getMarketCurrency(m);
+        return `<span style="display:inline-flex; align-items:center; gap:6px; margin-right:16px; cursor:pointer;" onclick="activeSimMarket='${m}'; setSimViewMode('${r2 >= r1 ? 'demo_v2' : 'demo'}')"><strong>${mInfo.flag}${m}</strong> v1:${r1 >= 0 ? '+' : ''}${r1.toFixed(2)}% vs v2:${r2 >= 0 ? '+' : ''}${r2.toFixed(2)}% ${winBadge}</span>`;
+      }).join("");
+      raceBar.innerHTML = `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;"><span style="color:#93c5fd; font-weight:700; margin-right:6px;">🏁 3个月赛马实时战报：</span>${itemsHtml}</div>`;
+    } else {
+      raceBar.style.display = "none";
+    }
+  }
+
   // 2. 沙盒横幅状态
   const sbBanner = document.getElementById("sandboxBanner");
   if (sbBanner) sbBanner.classList.toggle("active", Boolean(isSandbox));
 
-  const realPf = isDemo ? (getActiveDemoPf(activeSimMarket) || WenEngine.createEmptyPortfolio(200000, {}, activeSimMarket)) : getActiveMyPf(activeSimMarket);
+  const realPf = isDemo ? (getActiveDemoPf(activeSimMarket, demoVer) || WenEngine.createEmptyPortfolio(200000, {}, activeSimMarket)) : getActiveMyPf(activeSimMarket);
   const activePf = isSandbox ? sandboxPortfolio : realPf;
   const sum = WenEngine.computePortfolioSummary(activePf);
   const selected = lastResult ? lastResult.ranked.filter(c => checkedCodes.has(c.code)) : [];
@@ -2080,7 +2128,7 @@ function renderSimulator() {
         <td>${priceCell}</td>
         <td>${sym}${Math.round(p.market_value).toLocaleString()}</td>
         <td class="${p.pnl_amount >= 0 ? 'z-pos' : 'z-neg'}">${p.pnl_amount >= 0 ? '+' : ''}${sym}${Math.round(p.pnl_amount).toLocaleString()}<div class="sub-txt" style="color:inherit">${p.pnl_pct >= 0 ? '+' : ''}${p.pnl_pct.toFixed(2)}%</div></td>
-        <td style="font-size:12px; color:#34d399">${p.tp1_price.toFixed(2)} / ${p.tp2_price.toFixed(2)}</td>
+        <td style="font-size:12px; color:#34d399">${p.trailing_only ? '<span style="color:#93c5fd">不设顶·移动锁利</span>' : `${p.tp1_price.toFixed(2)} / ${p.tp2_price.toFixed(2)}`}</td>
         <td style="font-size:12px; color:#f87171">${p.stop_loss_price.toFixed(2)} / <span style="color:#fbbf24">${p.trailing_stop_price.toFixed(2)}</span></td>
         <td class="tc"><span class="badge ${bMap[p.level] || 'badge-muted'}" title="${esc(p.action_hint)}">${esc(p.signal)}</span></td>
         <td class="tc">${opsCell}</td>
@@ -2341,6 +2389,7 @@ async function fetchLiveQuotesOnline(silent = false) {
         syncPricesToPf(myPf);
         if (Object.keys(myPf.positions || {}).length > 0) WenEngine.recordEquitySnapshot(myPf);
         syncPricesToPf(hostDemoPortfolios[m]);
+        syncPricesToPf(hostDemoV2Portfolios[m]);
       });
       badge.textContent = `实时行情 ${new Date().toTimeString().slice(0, 8)}`;
       badge.className = "badge badge-green";
@@ -2360,18 +2409,26 @@ async function tryAutoLoadLiveData() {
         if (rows.length > 0) { currentPool = rows; badge.textContent = `在线实盘池 (${rows.length}只)`; badge.className = "badge badge-green"; recompute(); }
       }
     } catch (e) {}
-    // 并行加载 A股 / 港股 / 美股 三套独立 20 万示范账本（仅存入只读围观对象，绝不覆盖朋友自己的本地账本）
+    // 并行加载 A股 / 港股 / 美股 三市场 v1 基准盘 + v2 升级挑战盘（仅存入只读围观对象，绝不覆盖个人账本）
     await Promise.all(SIM_MARKETS.map(async m => {
+      const mc = WenEngine.getMarketCurrency(m);
       try {
-        const mc = WenEngine.getMarketCurrency(m);
         const pResp = await fetch(mc.demoFile, { cache: "no-cache" });
         if (pResp.ok) {
           const pf = await pResp.json();
           if (pf && pf.initial_capital) {
-            pf.market = m;
-            pf.currency = pf.currency || mc.currency;
-            pf.currency_symbol = pf.currency_symbol || mc.symbol;
+            pf.market = m; pf.currency = pf.currency || mc.currency; pf.currency_symbol = pf.currency_symbol || mc.symbol;
             hostDemoPortfolios[m] = pf;
+          }
+        }
+      } catch (e) {}
+      try {
+        const v2Resp = await fetch(mc.demoV2File, { cache: "no-cache" });
+        if (v2Resp.ok) {
+          const pf2 = await v2Resp.json();
+          if (pf2 && pf2.initial_capital) {
+            pf2.market = m; pf2.currency = pf2.currency || mc.currency; pf2.currency_symbol = pf2.currency_symbol || mc.symbol;
+            hostDemoV2Portfolios[m] = pf2;
           }
         }
       } catch (e) {}

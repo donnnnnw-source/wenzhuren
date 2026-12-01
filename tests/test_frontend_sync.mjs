@@ -150,6 +150,13 @@ const sigUS = WenEngine.evaluatePositionSignal({ code: "CVX", market: "美股", 
 assert.equal(sigUS.signal, "移动止盈锁利");
 assert.ok(sigUS.action_hint.includes("$120.00"), "美股信号提示应使用美元符号 $");
 
+// 校验 v2 凸性止盈前后端一致（+30% 不卖飞，回撤 10%+ 触发移动锁利）
+const v2Cfg = { tp_mode: "trailing_only", tp1_pct: 999, tp2_pct: 999, trailing_start_pct: 12, trailing_drawdown_pct: 10, stop_loss_pct: 8 };
+const sigV2Run = WenEngine.evaluatePositionSignal({ code: "AAPL", market: "美股", avg_cost: 100, current_price: 130, peak_price: 130 }, null, v2Cfg);
+assert.equal(sigV2Run.signal, "正常持有", "v2 凸性止盈不应在 +30% 固定封顶卖飞");
+const sigV2Trail = WenEngine.evaluatePositionSignal({ code: "AAPL", market: "美股", avg_cost: 100, current_price: 116, peak_price: 130 }, null, v2Cfg);
+assert.equal(sigV2Trail.signal, "移动止盈锁利", "v2 凸性止盈应在回撤超 10% 时触发移动锁利");
+
 // 静态断言：已彻底移除鸡肋的行情涨跌演练按钮，且手动改价试算必须走沙盒副本绝不写入 saveLocalState
 assert.ok(!html.includes("simulateMarketShock"), "应已彻底移除鸡肋的行情涨跌演练函数与按钮");
 const manualFn = html.slice(html.indexOf("function simUpdateManualPrice("), html.indexOf("function setSimViewMode("));

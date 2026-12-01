@@ -452,6 +452,14 @@ def allocate_capped_inv_vol_weights(
 # =========================
 # 4. 核心多因子筛选、行业风控与仓位分配
 # =========================
+# v2 三市场差异化先验权重（经第1/1.5轮 Walk-Forward 与零偏差实验验证）
+V2_MARKET_WEIGHTS: Dict[str, Dict[str, float]] = {
+    "A股": {"value": 0.35, "momentum": 0.25, "quality": 0.20, "low_vol_tilt": 0.20},
+    "港股": {"value": 0.40, "momentum": 0.20, "quality": 0.20, "low_vol_tilt": 0.20},
+    "美股": {"value": 0.20, "momentum": 0.40, "quality": 0.28, "low_vol_tilt": 0.12},
+}
+
+
 def screen_stocks(
     rows: List[Dict[str, Any]],
     market_filter: str = "全部",
@@ -466,18 +474,41 @@ def screen_stocks(
     max_industry_count: int = 2,
     custom_weights: Optional[Dict[str, float]] = None,
     residual_map: Optional[Dict[str, float]] = None,
+    strategy_version: str = "v1",
+    existing_holdings: Optional[List[str]] = None,
+    buffer_rank: int = 0,
+    target_position_override: Optional[float] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    regime = get_regime_config(difficulty)
+    regime = dict(get_regime_config(difficulty))
+    is_v2 = str(strategy_version).lower() == "v2"
+
     if custom_weights:
         wv = max(0.0, float(custom_weights.get("value", 0.35)))
         wm = max(0.0, float(custom_weights.get("momentum", 0.45)))
         wq = max(0.0, float(custom_weights.get("quality", 0.20)))
         ws = (wv + wm + wq) or 1.0
         weights = {"value": wv / ws, "momentum": wm / ws, "quality": wq / ws}
+        low_vol_tilt = float(regime.get("low_vol_tilt", 0.0))
+    elif is_v2 and market_filter in V2_MARKET_WEIGHTS:
+        vm = V2_MARKET_WEIGHTS[market_filter]
+        ws = (vm["value"] + vm["momentum"] + vm["quality"]) or 1.0
+        weights = {"value": vm["value"] / ws, "momentum": vm["momentum"] / ws, "quality": vm["quality"] / ws}
+        low_vol_tilt = vm["low_vol_tilt"] + (0.10 if difficulty >= 75 else 0.0)
+        # v2 美股顺风/常态采用双体制高仓位（消除牛市 Cash Drag），破位高难度仍迅速防守
+        if market_filter == "美股":
+            if difficulty <= 65:
+                regime["target_position"] = 0.90
+                regime["regime"] = "v2双体制顺风(高仓吃Beta)"
+            elif difficulty <= 75:
+                regime["target_position"] = 0.72
+            else:
+                regime["target_position"] = 0.40
     else:
         weights = dict(regime["weights"])
+        low_vol_tilt = float(regime.get("low_vol_tilt", 0.0))
 
-    low_vol_tilt = float(regime.get("low_vol_tilt", 0.0))
+    if target_position_override is not None:
+        regime["target_position"] = max(0.10, min(0.98, float(target_position_override)))
 
     candidates: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
@@ -547,8 +578,8 @@ def screen_stocks(
         else:
             mom_proxy = res_mom
 
-        # 金融行业高杠杆属于商业模式固有属性，做横截面中性化处理
-        is_financial = any(k in industry for k in ["银行", "保险", "金融"])
+        # 金融行业高杠杆属于商业模式固有属性，做横截面中性化处理（v2 按非金融样本动态中位数校准）
+        is_financial = any(k in industry for k in ["银行", "保险", "金融", "证券", "非银"])
         debt_penalty = 50.0 if is_financial else debt
 
         candidates.append(
@@ -570,11 +601,20 @@ def screen_stocks(
                 "bp": bp,
                 "mom_raw": mom_proxy,
                 "debt_adj": debt_penalty,
+                "_is_fin": is_financial,
             }
         )
 
     if not candidates:
         return regime, [], rejected
+
+    if is_v2:
+        non_fin_debts = [c["debt"] for c in candidates if not c["_is_fin"]]
+        if non_fin_debts:
+            med_debt = statistics.median(non_fin_debts)
+            for c in candidates:
+                if c["_is_fin"]:
+                    c["debt_adj"] = med_debt
 
     z_ep = winsorized_zscore([c["ep"] for c in candidates])
     z_bp = winsorized_zscore([c["bp"] for c in candidates])
@@ -603,19 +643,37 @@ def screen_stocks(
 
     candidates.sort(key=lambda x: (-x["composite_score"], x["code"]))
 
-    # 行业集中度风控筛选：按综合分从高到低挑选，单一行业最多入选 max_industry_count 只（<=0 不限制）
+    # 行业集中度风控筛选 + 可选换手率缓冲带（v2: 持仓未跌出 buffer_rank 继续持有以压低换手磨损）
     selected_indices: List[int] = []
     industry_counter: Dict[str, int] = {}
     industry_capped_indices = set()
+    eff_buf = buffer_rank if buffer_rank > 0 else (10 if (is_v2 and existing_holdings) else 0)
+    hold_set = {normalize_code(x) for x in (existing_holdings or [])}
 
+    if eff_buf > top_n and hold_set:
+        for idx, c in enumerate(candidates[:eff_buf]):
+            if len(selected_indices) >= top_n:
+                break
+            if c["code"] not in hold_set:
+                continue
+            ind = c["industry"] or "-"
+            if max_industry_count > 0 and ind != "-" and industry_counter.get(ind, 0) >= max_industry_count:
+                continue
+            selected_indices.append(idx)
+            industry_counter[ind] = industry_counter.get(ind, 0) + 1
+
+    selected_set = set(selected_indices)
     for idx, c in enumerate(candidates):
         if len(selected_indices) >= top_n:
             break
+        if idx in selected_set:
+            continue
         ind = c["industry"] or "-"
         if max_industry_count > 0 and ind != "-" and industry_counter.get(ind, 0) >= max_industry_count:
             industry_capped_indices.add(idx)
             continue
         selected_indices.append(idx)
+        selected_set.add(idx)
         industry_counter[ind] = industry_counter.get(ind, 0) + 1
 
     # 按波动率倒数加权并严格执行单票仓位上限（默认总资金 20%）

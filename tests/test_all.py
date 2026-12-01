@@ -150,7 +150,7 @@ class TestDataPipelineAndBacktest(unittest.TestCase):
     def test_offline_fetch_pipeline_produces_residual_momentum(self):
         watchlist = fmd.load_watchlist("", "港股")
         rows, snap = fmd.generate_offline_demo_pool(watchlist)
-        self.assertEqual(len(rows), 15)
+        self.assertEqual(len(rows), 25)
         self.assertIn("港股", snap["benchmarks"])
         for r in rows:
             self.assertIsNotNone(r["残差动量得分"])
@@ -411,6 +411,31 @@ class TestAutoMonitorTrader(unittest.TestCase):
         in_us, d_us = amt.is_market_eod_backup_window("美股", datetime.datetime(2026, 12, 2, 5, 10, tzinfo=tz_bj))
         self.assertTrue(in_us)
         self.assertEqual(d_us, "2026-12-01")
+
+    def test_v2_trailing_only_convex_exit_and_us_regime(self):
+        """验证 v2 凸性止盈（+20%/+30% 不触发固定封顶卖飞，仅涨超12%后回撤10%移动锁利）与美股双体制高仓位"""
+        pf_v2 = pt.create_empty_portfolio(200000.0, market="美股", strategy_version="v2")
+        self.assertEqual(pf_v2["strategy_version"], "v2")
+        self.assertEqual(pf_v2["config"]["tp_mode"], "trailing_only")
+
+        # 涨到 +30% 也不得触发固定强止盈卖飞
+        sig_up = pt.evaluate_position_signal(
+            {"code": "AAPL", "market": "美股", "avg_cost": 100.0, "current_price": 130.0, "peak_price": 130.0},
+            config=pf_v2["config"],
+        )
+        self.assertEqual(sig_up["signal"], "正常持有")
+
+        # 涨到 130 后回撤 10.8% 到 116 -> 触发移动止盈锁利
+        sig_trail = pt.evaluate_position_signal(
+            {"code": "AAPL", "market": "美股", "avg_cost": 100.0, "current_price": 116.0, "peak_price": 130.0},
+            config=pf_v2["config"],
+        )
+        self.assertEqual(sig_trail["signal"], "移动止盈锁利")
+
+        # 美股 v2 常态(难度60) 目标仓位自动提升至 90% 消除 Cash Drag
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        reg, _, _ = wfs.screen_stocks(pool, market_filter="美股", difficulty=60.0, top_n=6, strategy_version="v2")
+        self.assertGreaterEqual(reg["target_position"], 0.88)
 
 
 if __name__ == "__main__":

@@ -59,6 +59,8 @@ MARKET_MONITOR_CONFIG: Dict[str, Dict[str, Any]] = {
         "market": "A股",
         "ledger": "sim_portfolio.json",
         "log": "monitor_log.md",
+        "v2_ledger": "sim_portfolio_v2_a.json",
+        "v2_log": "monitor_log_v2_a.md",
         "index_secid": "1.000300",
         "index_name": "沪深300",
         "yahoo_index": None,
@@ -71,6 +73,8 @@ MARKET_MONITOR_CONFIG: Dict[str, Dict[str, Any]] = {
         "market": "港股",
         "ledger": "sim_portfolio_hk.json",
         "log": "monitor_log_hk.md",
+        "v2_ledger": "sim_portfolio_v2_hk.json",
+        "v2_log": "monitor_log_v2_hk.md",
         "index_secid": "100.HSI",
         "index_name": "恒生指数",
         "yahoo_index": "^HSI",
@@ -83,6 +87,8 @@ MARKET_MONITOR_CONFIG: Dict[str, Dict[str, Any]] = {
         "market": "美股",
         "ledger": "sim_portfolio_us.json",
         "log": "monitor_log_us.md",
+        "v2_ledger": "sim_portfolio_v2_us.json",
+        "v2_log": "monitor_log_v2_us.md",
         "index_secid": "100.SPX",
         "index_name": "标普500",
         "yahoo_index": "^GSPC",
@@ -272,7 +278,8 @@ def run_autonomous_cycle(
             if q.get("pe") is not None:
                 pos["pe"] = q["pe"]
 
-    # 2. 执行对应市场多因子打分
+    # 2. 执行对应市场多因子打分（自动识别账本中的 v1 / v2 策略版本与持仓缓冲带）
+    strat_ver = str(work_pf.get("strategy_version") or "v1").lower()
     regime, ranked, _ = screen_stocks(
         rows=updated_pool,
         market_filter=mkt_cfg["market"],
@@ -284,6 +291,8 @@ def run_autonomous_cycle(
         monthly_cashflow=0.0,
         max_single_weight=0.20,
         max_industry_count=2,
+        strategy_version=strat_ver,
+        existing_holdings=list(work_pf.get("positions", {}).keys()),
     )
     ranked_map = {c["code"]: c for c in ranked}
 
@@ -622,37 +631,43 @@ def main() -> int:
     parser.add_argument("--capital", type=float, default=200000.0, help="若无账本时的初始本金")
     parser.add_argument("--difficulty", type=float, default=60.0, help="基础操作难度")
     parser.add_argument("--no-auto-buy", action="store_true", help="仅监控与执行止盈/止损卖出，不自动买入")
+    parser.add_argument("--race-v2", action="store_true", help="开启 v1 基准盘 + v2 升级挑战盘六盘并行赛马监控与自动收盘备份")
     parser.add_argument("--dry-run", action="store_true", help="仅预演不修改账本与日志")
     args = parser.parse_args()
 
     repo_dir = os.path.dirname(os.path.abspath(__file__))
     markets = ["A股", "港股", "美股"] if args.market == "全部" else [args.market]
 
-    def get_paths(m: str) -> Tuple[str, str]:
+    def get_market_targets(m: str) -> List[Tuple[str, str, str]]:
+        """返回该市场需要并行盯盘的 (version_tag, ledger_path, log_path) 列表"""
         cfg = MARKET_MONITOR_CONFIG[m]
-        if len(markets) == 1:
-            return (args.ledger or cfg["ledger"]), (args.log or cfg["log"])
-        return cfg["ledger"], cfg["log"]
+        if len(markets) == 1 and not args.race_v2:
+            return [("v1", args.ledger or cfg["ledger"], args.log or cfg["log"])]
+        targets = [("v1", cfg["ledger"], cfg["log"])]
+        if args.race_v2 and os.path.exists(os.path.join(repo_dir, cfg["v2_ledger"])):
+            targets.append(("v2", cfg["v2_ledger"], cfg["v2_log"]))
+        return targets
 
     if args.eod_backup_now:
         all_files: List[str] = []
         for m in markets:
-            lp, logp = get_paths(m)
-            run_once_for_market(
-                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
-                capital=args.capital, difficulty=args.difficulty,
-                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
-                confirm_ticks=args.confirm_ticks, force_log=True,
-            )
-            all_files.extend([os.path.basename(lp), os.path.basename(logp)])
+            for _, lp, logp in get_market_targets(m):
+                run_once_for_market(
+                    market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                    capital=args.capital, difficulty=args.difficulty,
+                    allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                    confirm_ticks=args.confirm_ticks, force_log=True,
+                )
+                all_files.extend([os.path.basename(lp), os.path.basename(logp)])
         bk = eod_lossless_git_backup(repo_dir, all_files, dry_run=args.dry_run)
         print(f"[收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
         return 0 if bk["ok"] else 1
 
     if args.watch:
         interval = max(15, args.interval)
+        race_txt = "v1+v2六盘赛马" if args.race_v2 else "v1标准三盘"
         print(
-            f"[启动 30s 多市场准实时守护盯盘] 监控市场: {','.join(markets)} | 每 {interval} 秒轮询（连续 {args.confirm_ticks} 拍防毛刺）| "
+            f"[启动 30s 多市场准实时守护盯盘({race_txt})] 监控市场: {','.join(markets)} | 每 {interval} 秒轮询（连续 {args.confirm_ticks} 拍防毛刺）| "
             f"各市场收盘后自动无损推送GitHub: {'开启(A股15:05 / 港股16:05 / 美股16:05 ET)' if args.eod_backup else '关闭'}...",
             flush=True,
         )
@@ -663,21 +678,21 @@ def main() -> int:
             now = datetime.datetime.now().astimezone()
             any_active = False
             for m in markets:
-                lp, logp = get_paths(m)
+                targets = get_market_targets(m)
                 if is_market_trading_time(m, now):
                     any_active = True
                     slot = f"{now.strftime('%Y-%m-%d %H')}:{'30' if now.minute >= 30 else '00'}"
                     should_log = slot != last_logged_slot.get(m)
                     try:
-                        # 美股交易日按美东日期记录净值点与 T+0 日期
                         mkt_today = _to_us_eastern(now).strftime("%Y-%m-%d") if m == "美股" else now.strftime("%Y-%m-%d")
-                        run_once_for_market(
-                            market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
-                            capital=args.capital, difficulty=args.difficulty,
-                            allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
-                            confirm_ticks=args.confirm_ticks, force_log=should_log,
-                            today_str=mkt_today,
-                        )
+                        for _, lp, logp in targets:
+                            run_once_for_market(
+                                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                                capital=args.capital, difficulty=args.difficulty,
+                                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                                confirm_ticks=args.confirm_ticks, force_log=should_log,
+                                today_str=mkt_today,
+                            )
                         if should_log:
                             last_logged_slot[m] = slot
                     except Exception as exc:
@@ -687,15 +702,18 @@ def main() -> int:
                     if in_win and last_backup_date.get(m) != mkt_date:
                         try:
                             print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [{m}] 进入收盘归档窗口({mkt_date})，执行收盘结算与无损 GitHub 备份...", flush=True)
-                            run_once_for_market(
-                                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
-                                capital=args.capital, difficulty=args.difficulty,
-                                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
-                                confirm_ticks=args.confirm_ticks, force_log=True,
-                                today_str=mkt_date,
-                            )
+                            bk_files: List[str] = []
+                            for _, lp, logp in targets:
+                                run_once_for_market(
+                                    market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                                    capital=args.capital, difficulty=args.difficulty,
+                                    allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                                    confirm_ticks=args.confirm_ticks, force_log=True,
+                                    today_str=mkt_date,
+                                )
+                                bk_files.extend([os.path.basename(lp), os.path.basename(logp)])
                             bk = eod_lossless_git_backup(
-                                repo_dir, [os.path.basename(lp), os.path.basename(logp)],
+                                repo_dir, bk_files,
                                 date_str=f"{mkt_date}-{m}", dry_run=args.dry_run,
                             )
                             print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [{m} 收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
@@ -713,15 +731,15 @@ def main() -> int:
                 time.sleep(60)
     else:
         for m in markets:
-            lp, logp = get_paths(m)
             mkt_today = _to_us_eastern().strftime("%Y-%m-%d") if m == "美股" else datetime.datetime.now().strftime("%Y-%m-%d")
-            run_once_for_market(
-                market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
-                capital=args.capital, difficulty=args.difficulty,
-                allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
-                confirm_ticks=args.confirm_ticks, force_log=True,
-                today_str=mkt_today,
-            )
+            for _, lp, logp in get_market_targets(m):
+                run_once_for_market(
+                    market=m, input_csv=args.input, ledger_path=lp, log_path=logp,
+                    capital=args.capital, difficulty=args.difficulty,
+                    allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
+                    confirm_ticks=args.confirm_ticks, force_log=True,
+                    today_str=mkt_today,
+                )
         return 0
 
 

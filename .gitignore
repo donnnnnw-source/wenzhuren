@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 AGENTS.md
 PROJECT_MEMORY.md
+research_panel_cache.json
+quant_research_results.json
+quant_round2_results.json

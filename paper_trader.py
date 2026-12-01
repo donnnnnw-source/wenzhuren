@@ -56,15 +56,37 @@ HK_LOT_SIZES: Dict[str, int] = {
     "01299.HK": 200,
     "02020.HK": 200,
     "09999.HK": 100,
+    "02388.HK": 500,
+    "03988.HK": 1000,
+    "01288.HK": 1000,
+    "00857.HK": 2000,
+    "00002.HK": 500,
+    "00003.HK": 1000,
+    "00006.HK": 500,
+    "01024.HK": 100,
+    "09618.HK": 50,
+    "09633.HK": 200,
 }
 
-DEFAULT_SIGNAL_CONFIG: Dict[str, float] = {
+DEFAULT_SIGNAL_CONFIG: Dict[str, Any] = {
+    "tp_mode": "tiered",           # v1: 梯度止盈 (+15%/+25%) + 移动止盈(8%) + 止损(-8%)
     "tp1_pct": 15.0,               # 梯度止盈一档：浮盈 >= +15% 提醒分批止盈 1/2
     "tp2_pct": 25.0,               # 梯度止盈二档：浮盈 >= +25% 提醒强止盈落袋
     "trailing_start_pct": 8.0,     # 盈利超过 +8% 后启动移动止盈监控
     "trailing_drawdown_pct": 8.0,  # 从持仓期间最高价回撤 >= 8% 触发移动止盈
     "stop_loss_pct": 8.0,          # 硬止损线：亏损 >= -8% 触发止损提醒
     "fee_rate": 0.0015,            # 模拟单边综合交易费率 0.15%（含佣金与印花税估算）
+}
+
+# v2 凸性止盈风控（经零前视偏差止盈灵敏度实验验证：不设盈利硬顶卖飞牛股，涨超12%后10%移动止盈锁利）
+V2_SIGNAL_CONFIG: Dict[str, Any] = {
+    "tp_mode": "trailing_only",
+    "tp1_pct": 999.0,
+    "tp2_pct": 999.0,
+    "trailing_start_pct": 12.0,
+    "trailing_drawdown_pct": 10.0,
+    "stop_loss_pct": 8.0,
+    "fee_rate": 0.0015,
 }
 
 
@@ -267,12 +289,13 @@ def evaluate_position_signal(
     trailing_stop_price = round(peak * (1.0 - cfg["trailing_drawdown_pct"] / 100.0), 3)
 
     sym = get_market_currency(pos.get("market") or infer_market(normalize_code(pos.get("code") or ""), ""))["symbol"]
+    trailing_only = str(cfg.get("tp_mode") or "tiered") == "trailing_only" or float(cfg.get("tp1_pct") or 15.0) >= 999.0
     if pnl_pct <= -cfg["stop_loss_pct"]:
         signal = "触发止损"
         category = "stop_loss"
         level = "red"
         action_hint = "建议严格执行风控止损（清仓或减仓70%+），保护本金"
-    elif pnl_pct >= cfg["tp2_pct"]:
+    elif (not trailing_only) and pnl_pct >= cfg["tp2_pct"]:
         signal = "强止盈落袋"
         category = "take_profit"
         level = "green"
@@ -282,7 +305,7 @@ def evaluate_position_signal(
         category = "take_profit"
         level = "amber"
         action_hint = f"较最高价{sym}{peak:.2f}已回撤{dd_from_peak_pct:.1f}%，触发移动止盈保护利润"
-    elif pnl_pct >= cfg["tp1_pct"]:
+    elif (not trailing_only) and pnl_pct >= cfg["tp1_pct"]:
         signal = "分批止盈(1/2)"
         category = "take_profit"
         level = "green"
@@ -296,7 +319,10 @@ def evaluate_position_signal(
         signal = "正常持有"
         category = "hold"
         level = "muted"
-        action_hint = f"距一档止盈({sym}{tp1_price:.2f}) / 硬止损({sym}{sl_price:.2f})均处于安全区间"
+        if trailing_only:
+            action_hint = f"v2凸性持有（不设盈利硬顶 · 盈利≥+{cfg['trailing_start_pct']:.0f}%后启用{cfg['trailing_drawdown_pct']:.0f}%移动止盈 / 止损{sym}{sl_price:.2f}）"
+        else:
+            action_hint = f"距一档止盈({sym}{tp1_price:.2f}) / 硬止损({sym}{sl_price:.2f})均处于安全区间"
 
     return {
         "signal": signal,
@@ -317,12 +343,16 @@ def evaluate_position_signal(
 
 def create_empty_portfolio(
     initial_capital: float = 100000.0,
-    config: Optional[Dict[str, float]] = None,
+    config: Optional[Dict[str, Any]] = None,
     market: str = "A股",
+    strategy_version: str = "v1",
 ) -> Dict[str, Any]:
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     mc = get_market_currency(market)
+    ver = "v2" if str(strategy_version).lower() == "v2" else "v1"
+    base_cfg = V2_SIGNAL_CONFIG if ver == "v2" else DEFAULT_SIGNAL_CONFIG
     return {
+        "strategy_version": ver,
         "market": mc["market"],
         "currency": mc["currency"],
         "currency_symbol": mc["symbol"],
@@ -332,7 +362,7 @@ def create_empty_portfolio(
         "cash": round(float(initial_capital), 2),
         "realized_pnl": 0.0,
         "total_fees": 0.0,
-        "config": {**DEFAULT_SIGNAL_CONFIG, **(config or {})},
+        "config": {**base_cfg, **(config or {})},
         "positions": {},
         "trades": [],
         "equity_curve": [{"date": now[:10], "equity": round(float(initial_capital), 2), "return_pct": 0.0}],
@@ -600,16 +630,16 @@ def build_purchase_plan(
     difficulty: float = 58.0,
     capital: float = 100000.0,
     top_n: int = 6,
-    config: Optional[Dict[str, float]] = None,
+    config: Optional[Dict[str, Any]] = None,
     allow_odd_lot: bool = False,
     skip_unaffordable: bool = False,
+    strategy_version: str = "v1",
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """
-    生成 10 万模拟本金的选股 + 精确购买数量 + 择时买进 + 止盈止损位完整清单。
-    - skip_unaffordable=True（A股真实 100 股整手推荐开启）：自动顺延跳过单手门槛高于单票上限的
-      超高价股（如 10 万本金买不起 1 手茅台），按排名依次补位并重新按反波动率分配目标仓位。
+    生成模拟本金的选股 + 精确购买数量 + 择时买进 + 止盈止损位完整清单（支持 v1 基准与 v2 挑战者策略）。
     """
-    cfg = {**DEFAULT_SIGNAL_CONFIG, **(config or {})}
+    ver = "v2" if str(strategy_version).lower() == "v2" else "v1"
+    cfg = {**(V2_SIGNAL_CONFIG if ver == "v2" else DEFAULT_SIGNAL_CONFIG), **(config or {})}
     max_single_w = 0.20
     regime, ranked, _ = screen_stocks(
         rows=rows,
@@ -620,6 +650,7 @@ def build_purchase_plan(
         monthly_cashflow=0.0,
         max_single_weight=max_single_w,
         max_industry_count=2,
+        strategy_version=ver,
     )
 
     if skip_unaffordable and not allow_odd_lot:
@@ -691,6 +722,7 @@ def main() -> int:
         p.add_argument("--top", type=int, default=6)
         p.add_argument("--allow-odd-lot", action="store_true", help="单票预算不足一手时允许碎股模拟")
         p.add_argument("--skip-unaffordable", action="store_true", help="严格整手模式下自动顺延跳过买不起1手的超高价股")
+        p.add_argument("--version", default="v1", choices=["v1", "v2"], help="策略版本（v1 现行基准 / v2 升级挑战者）")
         p.add_argument("--ledger", default="sim_portfolio.json")
 
     p_ref = sub.add_parser("refresh", help="用最新行情刷新模拟持仓与止盈/止损/止跌信号")
@@ -708,31 +740,33 @@ def main() -> int:
 
     if args.cmd in ("plan", "build"):
         rows = load_csv_rows(args.input)
+        ver = getattr(args, "version", "v1")
         regime, plan = build_purchase_plan(
             rows=rows, market=args.market, difficulty=args.difficulty,
             capital=args.capital, top_n=args.top, allow_odd_lot=args.allow_odd_lot,
-            skip_unaffordable=args.skip_unaffordable,
+            skip_unaffordable=args.skip_unaffordable, strategy_version=ver,
         )
         mc = get_market_currency(args.market)
         sym = mc["symbol"]
         print("=" * 100)
-        print(f"多因子模拟建仓与择时信号清单 | 市场: {args.market} ({mc['currency']}) | 本金: {sym}{args.capital:,.0f} | 难度: {args.difficulty:.0f} ({regime['regime']})")
+        print(f"多因子模拟建仓 [{ver.upper()}] | 市场: {args.market} ({mc['currency']}) | 本金: {sym}{args.capital:,.0f} | 难度: {args.difficulty:.0f} ({regime['regime']})")
         print(f"{'代码':<10} {'名称':<12} {'现价':>8} {'建议股数':>8} {'预计金额':>10} {'择时信号':<10} {'参考买点':>8} {'一档止盈':>8} {'硬止损位':>8}")
         print("-" * 100)
         for item in plan:
             e = item["entry"]
+            tp_disp = "移动止盈" if ver == "v2" else f"{e['tp1_price']:>8.2f}"
             print(
                 f"{item['code']:<10} {item['name']:<12} {item.get('price') or 0:>8.2f} {item['shares']:>8} "
                 f"{item['est_cost']:>10,.0f} {e['signal']:<10} {e['ref_buy_price']:>8.2f} "
-                f"{e['tp1_price']:>8.2f} {e['stop_loss_price']:>8.2f}"
+                f"{tp_disp:>8} {e['stop_loss_price']:>8.2f}"
             )
         if args.cmd == "build":
-            pf = create_empty_portfolio(args.capital, market=args.market)
+            pf = create_empty_portfolio(args.capital, market=args.market, strategy_version=ver)
             for item in plan:
                 if item["shares"] > 0 and item.get("price"):
                     execute_buy(
                         pf, item["code"], item["name"], item["market"], item["industry"],
-                        item["price"], item["shares"], reason=f"一键模拟建仓({item['entry']['signal']})",
+                        item["price"], item["shares"], reason=f"{ver.upper()}模拟建仓({item['entry']['signal']})",
                         extra_meta=item,
                     )
             with open(args.ledger, "w", encoding="utf-8") as f:
