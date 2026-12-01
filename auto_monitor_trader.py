@@ -27,6 +27,7 @@ import argparse
 import datetime
 import json
 import os
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -376,12 +377,71 @@ def run_once_from_disk(args: argparse.Namespace, force_log: bool = True) -> Dict
     return res
 
 
+def is_eod_backup_window(now: Optional[datetime.datetime] = None) -> bool:
+    """判断当前是否处于交易日收盘后自动备份窗口（周一至周五 15:05 ~ 15:30）"""
+    dt = now or datetime.datetime.now()
+    if dt.weekday() >= 5:
+        return False
+    hm = dt.hour * 100 + dt.minute
+    return 1505 <= hm <= 1530
+
+
+def eod_lossless_git_backup(
+    repo_dir: str,
+    files_to_backup: List[str],
+    date_str: Optional[str] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """
+    收盘后无损增量备份至 GitHub（严格禁止 --force，仅增量 commit + 普通 push）：
+    - 仅暂存指定的数据/日志文件（如 sim_portfolio.json、monitor_log.md），不触碰其他代码文件；
+    - 无实际内容变更时跳过提交；
+    - 推送失败仅记录错误，不改写或破坏任何本地/远端历史。
+    """
+    today = date_str or datetime.datetime.now().strftime("%Y-%m-%d")
+    existing = [f for f in files_to_backup if os.path.exists(os.path.join(repo_dir, f))]
+    if not existing:
+        return {"ok": False, "status": "no_files", "message": "未找到可备份的数据文件"}
+
+    if dry_run:
+        return {"ok": True, "status": "dry_run", "files": existing, "message": f"预演将无损备份: {existing}"}
+
+    def run_git(cmd: List[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(["git"] + cmd, cwd=repo_dir, capture_output=True, text=True)
+
+    add_res = run_git(["add", "--"] + existing)
+    if add_res.returncode != 0:
+        return {"ok": False, "status": "add_failed", "message": add_res.stderr.strip()}
+
+    diff_res = run_git(["diff", "--cached", "--quiet"])
+    if diff_res.returncode == 0:
+        return {"ok": True, "status": "no_changes", "message": f"{today} 收盘数据无新变化，跳过提交"}
+
+    commit_msg = f"chore(eod): lossless daily backup {today}"
+    cmt_res = run_git(["commit", "-m", commit_msg, "--"] + existing)
+    if cmt_res.returncode != 0:
+        return {"ok": False, "status": "commit_failed", "message": (cmt_res.stderr or cmt_res.stdout).strip()}
+
+    # 严格使用普通 push，严禁 --force
+    push_res = run_git(["push", "origin", "main"])
+    if push_res.returncode != 0:
+        return {
+            "ok": False,
+            "status": "push_failed",
+            "message": f"本地已无损提交({commit_msg})，但推送远端失败: {(push_res.stderr or push_res.stdout).strip()}",
+        }
+
+    return {"ok": True, "status": "pushed", "message": f"已完成 {today} 收盘无损备份并推送至 origin/main"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="A股盘中 30 秒准实时监控与 20 万模拟盘自主买卖引擎")
     parser.add_argument("--once", action="store_true", help="执行一次实时监控与自主决策")
     parser.add_argument("--watch", action="store_true", help="交易时段持续 30 秒准实时轮询盯盘")
     parser.add_argument("--interval", type=int, default=30, help="持续盯盘间隔秒数（默认 30 秒，最低 15 秒）")
     parser.add_argument("--confirm-ticks", type=int, default=2, help="防毛刺连续确认拍数（默认 2 拍即 60 秒确认）")
+    parser.add_argument("--eod-backup", action="store_true", help="交易日 15:05 收盘后自动无损提交并推送至 GitHub")
+    parser.add_argument("--eod-backup-now", action="store_true", help="立即执行一次收盘刷新与无损 GitHub 备份")
     parser.add_argument("--input", default="live_stock_pool.csv", help="基础多因子股票池 CSV")
     parser.add_argument("--ledger", default="sim_portfolio.json", help="模拟盘账本 JSON")
     parser.add_argument("--log", default="monitor_log.md", help="监控与自主成交日志路径")
@@ -391,19 +451,29 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="仅预演不修改账本与日志")
     args = parser.parse_args()
 
+    repo_dir = os.path.dirname(os.path.abspath(__file__))
+    backup_files = [os.path.basename(args.ledger), os.path.basename(args.log)]
+
+    if args.eod_backup_now:
+        run_once_from_disk(args, force_log=True)
+        bk = eod_lossless_git_backup(repo_dir, backup_files, dry_run=args.dry_run)
+        print(f"[收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
+        return 0 if bk["ok"] else 1
+
     if args.watch:
         interval = max(15, args.interval)
         print(
             f"[启动 30s 准实时守护盯盘] 交易时段每 {interval} 秒自动巡检（连续 {args.confirm_ticks} 拍确认防毛刺），"
-            "非交易时间自动低功耗休眠待命...",
+            f"收盘后自动无损推送GitHub: {'开启(15:05)' if args.eod_backup else '关闭'}...",
             flush=True,
         )
         last_idle_hour = -1
         last_logged_slot = ""
+        last_backup_date = ""
         while True:
             now = datetime.datetime.now()
+            today_str = now.strftime("%Y-%m-%d")
             if is_a_share_trading_time(now):
-                # 仅在整半点/收盘或有成交/预警时写入 Markdown 日志，防止 30 秒刷屏
                 slot = f"{now.strftime('%Y-%m-%d %H')}:{'30' if now.minute >= 30 else '00'}"
                 should_log = slot != last_logged_slot
                 try:
@@ -414,8 +484,19 @@ def main() -> int:
                     print(f"[{now.strftime('%H:%M:%S')}] 本轮巡检异常（下轮自动重试）: {exc}", file=sys.stderr, flush=True)
                 time.sleep(interval)
             else:
-                if now.hour != last_idle_hour:
-                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 非 A 股交易时段，低功耗休眠等待下一交易日 09:30 开盘...", flush=True)
+                # 每个交易日 15:05 收盘后执行一次最终收盘刷新 + 无损 GitHub 备份推送
+                if args.eod_backup and is_eod_backup_window(now) and last_backup_date != today_str:
+                    try:
+                        print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 进入收盘归档窗口，执行收盘结算与无损 GitHub 备份...", flush=True)
+                        run_once_from_disk(args, force_log=True)
+                        bk = eod_lossless_git_backup(repo_dir, backup_files, date_str=today_str, dry_run=args.dry_run)
+                        print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
+                        if bk["ok"]:
+                            last_backup_date = today_str
+                    except Exception as exc:
+                        print(f"[{now.strftime('%H:%M:%S')}] 收盘备份异常: {exc}", file=sys.stderr, flush=True)
+                elif now.hour != last_idle_hour:
+                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] 非 A 股交易时段，低功耗休眠待命中...", flush=True)
                     last_idle_hour = now.hour
                 time.sleep(60)
     else:

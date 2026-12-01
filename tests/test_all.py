@@ -345,6 +345,16 @@ class TestAutoMonitorTrader(unittest.TestCase):
         self.assertEqual(len(r2["actions_taken"]), 0)
         self.assertEqual(pf["positions"]["600036.SH"]["shares"], 200)
 
+    def test_eod_backup_window_and_dry_run(self):
+        import datetime
+        # 周二 15:05 处于收盘备份窗口，周二 14:55 与周六 15:10 不在窗口内
+        self.assertTrue(amt.is_eod_backup_window(datetime.datetime(2026, 12, 1, 15, 5)))
+        self.assertFalse(amt.is_eod_backup_window(datetime.datetime(2026, 12, 1, 14, 55)))
+        self.assertFalse(amt.is_eod_backup_window(datetime.datetime(2026, 12, 5, 15, 10)))
+        res = amt.eod_lossless_git_backup(BASE_DIR, ["sim_portfolio.json"], dry_run=True)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], "dry_run")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
