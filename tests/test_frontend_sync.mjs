@@ -157,6 +157,29 @@ assert.equal(sigV2Run.signal, "正常持有", "v2 凸性止盈不应在 +30% 固
 const sigV2Trail = WenEngine.evaluatePositionSignal({ code: "AAPL", market: "美股", avg_cost: 100, current_price: 116, peak_price: 130 }, null, v2Cfg);
 assert.equal(sigV2Trail.signal, "移动止盈锁利", "v2 凸性止盈应在回撤超 10% 时触发移动锁利");
 
+// 校验三市场智能休市待机 & 开盘前 5 分钟自动唤醒窗口（按北京时间/美东时间精确校验）
+const sPreOpen = WenEngine.getMarketSessionStatus(new Date("2026-12-02T09:25:00+08:00"));
+assert.equal(sPreOpen.anyActive, true, "09:25 开盘前5分钟应自动唤醒");
+assert.deepEqual(Array.from(sPreOpen.activeMarkets), ["A股", "港股"]);
+
+const sNoonBreak = WenEngine.getMarketSessionStatus(new Date("2026-12-02T12:30:00+08:00"));
+assert.equal(sNoonBreak.anyActive, false, "12:30 午休应进入休市待机");
+assert.equal(sNoonBreak.nextResumeText, "12:55恢复");
+
+const sHkOnly = WenEngine.getMarketSessionStatus(new Date("2026-12-02T15:30:00+08:00"));
+assert.equal(sHkOnly.anyActive, true, "15:30 A股休市但港股开盘应仅监控港股");
+assert.deepEqual(Array.from(sHkOnly.activeMarkets), ["港股"]);
+
+const sAllClosed = WenEngine.getMarketSessionStatus(new Date("2026-12-02T17:00:00+08:00"));
+assert.equal(sAllClosed.anyActive, false, "17:00 三市场均休市应暂停刷新");
+
+const sUsPreOpen = WenEngine.getMarketSessionStatus(new Date("2026-12-02T22:25:00+08:00"));
+assert.equal(sUsPreOpen.anyActive, true, "冬令时 22:25 = 美东 09:25 应提前5分钟唤醒美股盯盘");
+assert.deepEqual(Array.from(sUsPreOpen.activeMarkets), ["美股"]);
+
+const sWeekend = WenEngine.getMarketSessionStatus(new Date("2026-12-05T11:00:00+08:00"));
+assert.equal(sWeekend.anyActive, false, "周六应休市待机");
+
 // 静态断言：已彻底移除鸡肋的行情涨跌演练按钮，且手动改价试算必须走沙盒副本绝不写入 saveLocalState
 assert.ok(!html.includes("simulateMarketShock"), "应已彻底移除鸡肋的行情涨跌演练函数与按钮");
 const manualFn = html.slice(html.indexOf("function simUpdateManualPrice("), html.indexOf("function setSimViewMode("));

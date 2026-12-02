@@ -1294,11 +1294,63 @@ const WenEngine = (() => {
 
   function csvEscape(v) { const s = String(v === null || v === undefined ? "" : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
 
+  // 三市场开盘窗口判断（开盘前 5 分钟预热启动，收盘后多跑 2 分钟拿准终盘价，休市期自动暂停轮询）
+  function _getTzParts(dateObj, timeZone) {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false
+    });
+    const parts = {};
+    for (const p of fmt.formatToParts(dateObj)) parts[p.type] = p.value;
+    const wkMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const h = Number(parts.hour) % 24, m = Number(parts.minute) || 0;
+    return { weekday: wkMap[parts.weekday] ?? 0, hour: h, minute: m, hm: h * 100 + m };
+  }
+
+  function getMarketSessionStatus(nowInput = null) {
+    const now = (nowInput !== null && nowInput !== undefined) ? new Date(nowInput) : new Date();
+    const cn = _getTzParts(now, "Asia/Shanghai");
+    const us = _getTzParts(now, "America/New_York");
+    const cnWorkday = cn.weekday >= 1 && cn.weekday <= 5;
+    const usWorkday = us.weekday >= 1 && us.weekday <= 5;
+
+    const aActive = cnWorkday && ((cn.hm >= 925 && cn.hm <= 1132) || (cn.hm >= 1255 && cn.hm <= 1502));
+    const hkActive = cnWorkday && ((cn.hm >= 925 && cn.hm <= 1202) || (cn.hm >= 1255 && cn.hm <= 1602));
+    const usActive = usWorkday && (us.hm >= 925 && us.hm <= 1602);
+
+    const activeMarkets = [];
+    if (aActive) activeMarkets.push("A股");
+    if (hkActive) activeMarkets.push("港股");
+    if (usActive) activeMarkets.push("美股");
+
+    // 计算当前美东夏/冬令时对应的美股盘前5分钟(09:25 ET)北京时间显示
+    const usPreMinDiff = ((9 * 60 + 25) - (us.hour * 60 + us.minute) + 1440) % 1440;
+    const nextUsBj = new Date(now.getTime() + usPreMinDiff * 60000);
+    const usBjParts = _getTzParts(nextUsBj, "Asia/Shanghai");
+    const usBjStr = `${String(usBjParts.hour).padStart(2, "0")}:${String(usBjParts.minute).padStart(2, "0")}`;
+
+    let nextResumeText = "09:25恢复";
+    if (!activeMarkets.length) {
+      if (cnWorkday) {
+        if (cn.hm < 925) nextResumeText = "09:25恢复";
+        else if (cn.hm > 1202 && cn.hm < 1255) nextResumeText = "12:55恢复";
+        else if (cn.hm > 1602) nextResumeText = `${usBjStr}美股恢复`;
+      } else {
+        nextResumeText = "周一09:25恢复";
+      }
+    }
+    return {
+      anyActive: activeMarkets.length > 0,
+      activeMarkets,
+      byMarket: { "A股": aActive, "港股": hkActive, "美股": usActive },
+      nextResumeText
+    };
+  }
+
   return {
     MARKET_PRESETS, MARKET_CURRENCY, HK_LOT_SIZES, DEFAULT_SIGNAL_CONFIG, escapeHTML, normalizeCode, inferMarket, getLotSize, getMarketCurrency,
     calcBuyQuantity, evaluateEntrySignal, evaluatePositionSignal, parseNumberWithUnit, parseCSVRows, parseStockPoolCSV,
     parseHoldingsCSV, getRegime, zscore, allocateCappedInvVolWeights, screenStocks, buildRebalancePlan,
-    createEmptyPortfolio, computePortfolioSummary, recordEquitySnapshot, executeBuy, executeSell, csvEscape
+    createEmptyPortfolio, computePortfolioSummary, recordEquitySnapshot, executeBuy, executeSell, csvEscape, getMarketSessionStatus
   };
 })();
 
@@ -2372,24 +2424,29 @@ async function fetchLiveQuotesOnline(silent = false) {
     }
     if (updated > 0) {
       const map = {}; currentPool.forEach(s => { if (s.code && s.price) map[WenEngine.normalizeCode(s.code)] = s; });
-      const syncPricesToPf = pf => {
+      const sess = WenEngine.getMarketSessionStatus();
+      const syncPricesToPf = (pf, mkt) => {
         if (!pf || !pf.positions) return;
+        const canUpdatePeak = Boolean(sess.byMarket && sess.byMarket[mkt]);
         for (const code of Object.keys(pf.positions)) {
           const q = map[code];
           if (q && q.price > 0) {
             const pos = pf.positions[code];
             pos.current_price = q.price;
-            pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
+            // 仅在对应市场常规盘窗口内更新最高价，彻底防范非核心时段/夜盘薄流动性插针污染移动止盈线
+            if (canUpdatePeak || !pos.peak_price) {
+              pos.peak_price = Math.round(Math.max(pos.peak_price || q.price, q.price) * 1000) / 1000;
+            }
             pos.pe = q.pe;
           }
         }
       };
       SIM_MARKETS.forEach(m => {
         const myPf = getActiveMyPf(m);
-        syncPricesToPf(myPf);
+        syncPricesToPf(myPf, m);
         if (Object.keys(myPf.positions || {}).length > 0) WenEngine.recordEquitySnapshot(myPf);
-        syncPricesToPf(hostDemoPortfolios[m]);
-        syncPricesToPf(hostDemoV2Portfolios[m]);
+        syncPricesToPf(hostDemoPortfolios[m], m);
+        syncPricesToPf(hostDemoV2Portfolios[m], m);
       });
       badge.textContent = `实时行情 ${new Date().toTimeString().slice(0, 8)}`;
       badge.className = "badge badge-green";
@@ -2542,20 +2599,53 @@ function checkGateOnLoad() {
   document.getElementById("appMain").style.display = "none";
 }
 
+let lastSessionActive = false;
 function toggleAutoRefresh30s(forceState = null) {
   autoRefreshEnabled = forceState !== null ? Boolean(forceState) : !autoRefreshEnabled;
   const btn = document.getElementById("autoRefreshToggleBtn");
   if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
   if (autoRefreshEnabled) {
     autoRefreshCountdown = 30;
-    if (btn) { btn.className = "btn btn-amber"; btn.textContent = `⏱ 盯盘中 (${autoRefreshCountdown}s)`; }
+    const initSess = WenEngine.getMarketSessionStatus();
+    lastSessionActive = initSess.anyActive;
+    const renderBtn = sess => {
+      if (!btn) return;
+      if (sess.anyActive) {
+        btn.className = "btn btn-amber";
+        btn.textContent = `⏱ ${sess.activeMarkets.join("/")}盯盘 (${autoRefreshCountdown}s)`;
+        btn.title = "当前处于开盘前5分钟至收盘后2分钟窗口，每30秒自动刷新";
+      } else {
+        btn.className = "btn";
+        btn.textContent = `⏸ 休市待机 (${sess.nextResumeText})`;
+        btn.title = "全市场休市期已自动暂停轮询，将于开盘前5分钟自动恢复（随时可点右侧手动刷新）";
+      }
+    };
+    renderBtn(initSess);
     autoRefreshTimer = setInterval(() => {
+      const sess = WenEngine.getMarketSessionStatus();
+      if (!sess.anyActive) {
+        lastSessionActive = false;
+        autoRefreshCountdown = 30;
+        renderBtn(sess);
+        return;
+      }
+      // 刚从休市待机进入开盘前 5 分钟窗口：立即预热拉取一次
+      if (!lastSessionActive) {
+        lastSessionActive = true;
+        autoRefreshCountdown = 30;
+        fetchLiveQuotesOnline(true);
+        renderBtn(sess);
+        return;
+      }
       autoRefreshCountdown--;
-      if (autoRefreshCountdown <= 0) { autoRefreshCountdown = 30; fetchLiveQuotesOnline(true); }
-      if (btn) btn.textContent = `⏱ 盯盘中 (${autoRefreshCountdown}s)`;
+      if (autoRefreshCountdown <= 0) {
+        autoRefreshCountdown = 30;
+        fetchLiveQuotesOnline(true);
+      }
+      renderBtn(sess);
     }, 1000);
   } else {
-    if (btn) { btn.className = "btn"; btn.textContent = "⏱ 开启30秒盯盘"; }
+    if (btn) { btn.className = "btn"; btn.textContent = "⏱ 开启智能盯盘"; }
   }
 }
 
