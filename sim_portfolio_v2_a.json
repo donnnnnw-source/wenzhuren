@@ -4,7 +4,7 @@
   "currency": "CNY",
   "currency_symbol": "¥",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-02 15:05",
+  "updated_at": "2026-12-03 15:05",
   "initial_capital": 200000.0,
   "cash": 96755.36,
   "realized_pnl": 0.0,
@@ -26,10 +26,10 @@
       "industry": "房屋建设Ⅱ",
       "shares": 4100,
       "avg_cost": 4.57,
-      "current_price": 4.6,
+      "current_price": 4.58,
       "peak_price": 4.62,
       "buy_date": "2026-12-01",
-      "pe": 6.42,
+      "pe": 6.39,
       "value_z": 2.045,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -41,10 +41,10 @@
       "industry": "白色家电",
       "shares": 600,
       "avg_cost": 40.26,
-      "current_price": 39.89,
+      "current_price": 39.98,
       "peak_price": 40.26,
       "buy_date": "2026-12-01",
-      "pe": 9.0,
+      "pe": 9.02,
       "value_z": 1.172,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -56,10 +56,10 @@
       "industry": "银行Ⅱ",
       "shares": 1500,
       "avg_cost": 12.41,
-      "current_price": 12.28,
+      "current_price": 12.12,
       "peak_price": 12.41,
       "buy_date": "2026-12-01",
-      "pe": 9.03,
+      "pe": 8.91,
       "value_z": 0.404,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -71,10 +71,10 @@
       "industry": "银行Ⅱ",
       "shares": 800,
       "avg_cost": 20.13,
-      "current_price": 19.54,
+      "current_price": 19.49,
       "peak_price": 20.13,
       "buy_date": "2026-12-01",
-      "pe": 5.51,
+      "pe": 5.49,
       "value_z": 1.229,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -86,10 +86,10 @@
       "industry": "白色家电",
       "shares": 100,
       "avg_cost": 92.58,
-      "current_price": 91.78,
+      "current_price": 90.19,
       "peak_price": 92.58,
       "buy_date": "2026-12-01",
-      "pe": 14.76,
+      "pe": 14.5,
       "value_z": -0.03,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -101,10 +101,10 @@
       "industry": "饮料乳品",
       "shares": 500,
       "avg_cost": 32.44,
-      "current_price": 33.03,
+      "current_price": 32.93,
       "peak_price": 33.06,
       "buy_date": "2026-12-01",
-      "pe": 21.01,
+      "pe": 20.95,
       "value_z": -0.356,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -200,6 +200,11 @@
       "date": "2026-12-02",
       "equity": 199294.36,
       "return_pct": -0.35
+    },
+    {
+      "date": "2026-12-03",
+      "equity": 198777.36,
+      "return_pct": -0.61
     }
   ],
   "_pending_signals": {}
