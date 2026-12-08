@@ -3,7 +3,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-07 16:05",
+  "updated_at": "2026-12-08 16:05",
   "initial_capital": 200000.0,
   "cash": 49604.74,
   "realized_pnl": 0.0,
@@ -39,10 +39,10 @@
       "industry": "银行",
       "shares": 3000,
       "avg_cost": 7.69,
-      "current_price": 7.645,
+      "current_price": 7.59,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.12,
+      "pe": 6.08,
       "value_z": 1.317,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -54,10 +54,10 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 10.17,
-      "current_price": 9.85,
+      "current_price": 9.81,
       "peak_price": 10.38,
       "buy_date": "2026-12-01",
-      "pe": 6.24,
+      "pe": 6.22,
       "value_z": 1.118,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -69,10 +69,10 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 77.5,
+      "current_price": 77.55,
       "peak_price": 78.5,
       "buy_date": "2026-12-01",
-      "pe": 11.28,
+      "pe": 11.29,
       "value_z": 0.56,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -84,10 +84,10 @@
       "industry": "煤炭",
       "shares": 500,
       "avg_cost": 39.44,
-      "current_price": 39.4,
+      "current_price": 39.5,
       "peak_price": 39.88,
       "buy_date": "2026-12-01",
-      "pe": 13.38,
+      "pe": 13.41,
       "value_z": 0.052,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -99,10 +99,10 @@
       "industry": "保险",
       "shares": 500,
       "avg_cost": 53.95,
-      "current_price": 51.7,
+      "current_price": 52.05,
       "peak_price": 53.95,
       "buy_date": "2026-12-01",
-      "pe": 8.05,
+      "pe": 8.11,
       "value_z": 0.812,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -217,6 +217,11 @@
     {
       "date": "2026-12-07",
       "equity": 197879.74,
+      "return_pct": -1.06
+    },
+    {
+      "date": "2026-12-08",
+      "equity": 197884.74,
       "return_pct": -1.06
     }
   ],

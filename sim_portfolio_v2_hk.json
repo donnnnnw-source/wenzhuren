@@ -4,7 +4,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-07 16:05",
+  "updated_at": "2026-12-08 16:05",
   "initial_capital": 200000.0,
   "cash": 33936.27,
   "realized_pnl": 0.0,
@@ -26,10 +26,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 64.8,
-      "current_price": 64.05,
+      "current_price": 66.8,
       "peak_price": 68.0,
       "buy_date": "2026-12-01",
-      "pe": 7.63,
+      "pe": 7.95,
       "value_z": 0.357,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -41,10 +41,10 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 7.69,
-      "current_price": 7.645,
+      "current_price": 7.575,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.12,
+      "pe": 6.06,
       "value_z": 1.278,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -56,10 +56,10 @@
       "industry": "银行",
       "shares": 3000,
       "avg_cost": 6.14,
-      "current_price": 5.795,
+      "current_price": 5.705,
       "peak_price": 6.14,
       "buy_date": "2026-12-01",
-      "pe": 6.38,
+      "pe": 6.28,
       "value_z": 0.974,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -86,10 +86,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 79.1,
-      "current_price": 80.0,
+      "current_price": 79.5,
       "peak_price": 80.0,
       "buy_date": "2026-12-01",
-      "pe": 18.64,
+      "pe": 18.53,
       "value_z": -0.543,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -220,6 +220,11 @@
       "date": "2026-12-07",
       "equity": 198726.27,
       "return_pct": -0.64
+    },
+    {
+      "date": "2026-12-08",
+      "equity": 199441.27,
+      "return_pct": -0.28
     }
   ],
   "_pending_signals": {}
