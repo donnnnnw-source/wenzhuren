@@ -3,7 +3,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-08 16:05",
+  "updated_at": "2026-12-09 16:05",
   "initial_capital": 200000.0,
   "cash": 49604.74,
   "realized_pnl": 0.0,
@@ -24,10 +24,10 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.34,
+      "current_price": 21.4,
       "peak_price": 21.72,
       "buy_date": "2026-12-01",
-      "pe": 6.25,
+      "pe": 6.27,
       "value_z": 1.266,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -39,10 +39,10 @@
       "industry": "银行",
       "shares": 3000,
       "avg_cost": 7.69,
-      "current_price": 7.59,
+      "current_price": 7.545,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.08,
+      "pe": 6.04,
       "value_z": 1.317,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -54,10 +54,10 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 10.17,
-      "current_price": 9.81,
+      "current_price": 9.84,
       "peak_price": 10.38,
       "buy_date": "2026-12-01",
-      "pe": 6.22,
+      "pe": 6.24,
       "value_z": 1.118,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -69,10 +69,10 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 77.55,
+      "current_price": 77.45,
       "peak_price": 78.5,
       "buy_date": "2026-12-01",
-      "pe": 11.29,
+      "pe": 11.27,
       "value_z": 0.56,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -84,10 +84,10 @@
       "industry": "煤炭",
       "shares": 500,
       "avg_cost": 39.44,
-      "current_price": 39.5,
+      "current_price": 39.34,
       "peak_price": 39.88,
       "buy_date": "2026-12-01",
-      "pe": 13.41,
+      "pe": 13.36,
       "value_z": 0.052,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -99,10 +99,10 @@
       "industry": "保险",
       "shares": 500,
       "avg_cost": 53.95,
-      "current_price": 52.05,
+      "current_price": 51.55,
       "peak_price": 53.95,
       "buy_date": "2026-12-01",
-      "pe": 8.11,
+      "pe": 8.03,
       "value_z": 0.812,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -223,6 +223,11 @@
       "date": "2026-12-08",
       "equity": 197884.74,
       "return_pct": -1.06
+    },
+    {
+      "date": "2026-12-09",
+      "equity": 197489.74,
+      "return_pct": -1.26
     }
   ],
   "_pending_signals": {}
