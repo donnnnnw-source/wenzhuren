@@ -4,7 +4,7 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-09 05:05",
+  "updated_at": "2026-12-10 05:05",
   "initial_capital": 200000.0,
   "cash": 20705.9,
   "realized_pnl": 0.0,
@@ -26,10 +26,10 @@
       "industry": "能源",
       "shares": 104,
       "avg_cost": 212.45,
-      "current_price": 212.44,
+      "current_price": 211.31,
       "peak_price": 217.81,
       "buy_date": "2026-12-01",
-      "pe": 15.48,
+      "pe": 15.4,
       "value_z": 1.522,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -41,10 +41,10 @@
       "industry": "日常消费品",
       "shares": 410,
       "avg_cost": 97.4,
-      "current_price": 97.03,
+      "current_price": 95.645,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 28.53,
+      "pe": 28.13,
       "value_z": -0.066,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -56,10 +56,10 @@
       "industry": "医疗保健",
       "shares": 46,
       "avg_cost": 351.41,
-      "current_price": 361.71,
+      "current_price": 358.465,
       "peak_price": 363.905,
       "buy_date": "2026-12-01",
-      "pe": 20.4,
+      "pe": 20.22,
       "value_z": 0.739,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -71,10 +71,10 @@
       "industry": "医疗保健",
       "shares": 226,
       "avg_cost": 141.32,
-      "current_price": 143.79,
+      "current_price": 142.22,
       "peak_price": 145.71,
       "buy_date": "2026-12-01",
-      "pe": 144.51,
+      "pe": 142.93,
       "value_z": -0.518,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -86,10 +86,10 @@
       "industry": "工业",
       "shares": 49,
       "avg_cost": 666.96,
-      "current_price": 677.225,
+      "current_price": 676.4,
       "peak_price": 678.765,
       "buy_date": "2026-12-01",
-      "pe": 34.79,
+      "pe": 34.75,
       "value_z": -0.832,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -101,10 +101,10 @@
       "industry": "信息技术",
       "shares": 101,
       "avg_cost": 358.54,
-      "current_price": 354.03,
+      "current_price": 349.58,
       "peak_price": 358.54,
       "buy_date": "2026-12-01",
-      "pe": 38.92,
+      "pe": 38.44,
       "value_z": -0.974,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -220,6 +220,11 @@
       "date": "2026-12-08",
       "equity": 200658.22,
       "return_pct": 0.33
+    },
+    {
+      "date": "2026-12-09",
+      "equity": 198978.88,
+      "return_pct": -0.51
     }
   ],
   "_pending_signals": {}
