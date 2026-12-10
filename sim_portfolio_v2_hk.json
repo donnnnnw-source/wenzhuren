@@ -4,7 +4,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-09 16:05",
+  "updated_at": "2026-12-10 16:05",
   "initial_capital": 200000.0,
   "cash": 50800.93,
   "realized_pnl": -1555.34,
@@ -26,10 +26,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 64.8,
-      "current_price": 67.1,
+      "current_price": 66.95,
       "peak_price": 68.0,
       "buy_date": "2026-12-01",
-      "pe": 7.99,
+      "pe": 7.97,
       "value_z": 0.357,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -41,10 +41,10 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 7.69,
-      "current_price": 7.545,
+      "current_price": 7.5,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.04,
+      "pe": 6.0,
       "value_z": 1.278,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -56,10 +56,10 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.4,
+      "current_price": 21.54,
       "peak_price": 21.72,
       "buy_date": "2026-12-01",
-      "pe": 6.27,
+      "pe": 6.31,
       "value_z": 1.298,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -71,10 +71,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 79.1,
-      "current_price": 80.15,
+      "current_price": 79.55,
       "peak_price": 80.2,
       "buy_date": "2026-12-01",
-      "pe": 18.68,
+      "pe": 18.54,
       "value_z": -0.543,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -86,10 +86,10 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 77.45,
+      "current_price": 77.55,
       "peak_price": 78.3,
       "buy_date": "2026-12-01",
-      "pe": 11.27,
+      "pe": 11.29,
       "value_z": 0.615,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -228,6 +228,11 @@
       "date": "2026-12-09",
       "equity": 199640.93,
       "return_pct": -0.18
+    },
+    {
+      "date": "2026-12-10",
+      "equity": 199365.93,
+      "return_pct": -0.32
     }
   ],
   "_pending_signals": {}
