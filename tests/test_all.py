@@ -437,6 +437,52 @@ class TestAutoMonitorTrader(unittest.TestCase):
         reg, _, _ = wfs.screen_stocks(pool, market_filter="美股", difficulty=60.0, top_n=6, strategy_version="v2")
         self.assertGreaterEqual(reg["target_position"], 0.88)
 
+    def test_smooth_target_position_and_auto_buy_guards(self):
+        """验证修复 55 分阶梯悬崖、尾盘冷静补位窗口、连续2拍确认与最大 6 只持仓上限"""
+        import datetime
+
+        # 1. 连续平滑目标仓位：跨过 55 分边界不再出现 58% -> 72% 悬崖跳变
+        p_lo = amt.smooth_target_position_pct(54.9, market="A股", strategy_version="v1")
+        p_hi = amt.smooth_target_position_pct(55.1, market="A股", strategy_version="v1")
+        self.assertLessEqual(abs(p_lo - p_hi), 0.5)
+
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        pf = pt.create_empty_portfolio(200000.0, market="A股")
+        # 构造空仓状态：上午 11:00 非尾盘窗口不得冲动追高加仓
+        morning = datetime.datetime(2026, 12, 10, 11, 0)
+        r_morn = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={}, hs300={"last": 4050.0, "chg_pct": 1.5},
+            base_difficulty=60.0, today_str="2026-12-10", allow_auto_buy=True,
+            confirm_ticks=2, market="A股", max_positions=6, require_eod_buy_window=True, now_dt=morning,
+        )
+        self.assertEqual(len(r_morn["actions_taken"]), 0)
+
+        # 尾盘 14:45 窗口：第 1 拍仅预警不买，第 2 拍确认且单次最多冷静补位 1 只
+        eod_t = datetime.datetime(2026, 12, 10, 14, 45)
+        r_eod1 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={}, hs300={"last": 4050.0, "chg_pct": 1.5},
+            base_difficulty=60.0, today_str="2026-12-10", allow_auto_buy=True,
+            confirm_ticks=2, market="A股", max_positions=6, require_eod_buy_window=True, now_dt=eod_t,
+        )
+        self.assertEqual(len(r_eod1["actions_taken"]), 0)
+        self.assertEqual(len(r_eod1["pending_warnings"]), 1)
+
+        r_eod2 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={}, hs300={"last": 4050.0, "chg_pct": 1.5},
+            base_difficulty=60.0, today_str="2026-12-10", allow_auto_buy=True,
+            confirm_ticks=2, market="A股", max_positions=6, require_eod_buy_window=True, now_dt=eod_t,
+        )
+        self.assertEqual(len(r_eod2["actions_taken"]), 1)
+        self.assertEqual(r_eod2["actions_taken"][0]["side"], "BUY")
+
+        # 持仓已达 max_positions=1 时即使仍有大量现金也严禁继续开新仓
+        r_cap = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes={}, hs300={"last": 4050.0, "chg_pct": 1.5},
+            base_difficulty=60.0, today_str="2026-12-10", allow_auto_buy=True,
+            confirm_ticks=1, market="A股", max_positions=1, require_eod_buy_window=True, now_dt=eod_t,
+        )
+        self.assertEqual(len(r_cap["actions_taken"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

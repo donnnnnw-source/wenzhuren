@@ -144,6 +144,48 @@ def is_market_trading_time(market: str, now: Optional[datetime.datetime] = None)
     return False
 
 
+def is_market_eod_buy_window(market: str, now: Optional[datetime.datetime] = None) -> bool:
+    """
+    判断指定市场是否处于收盘前 20 分钟尾盘冷静建仓/补位窗口（防上午盘中脉冲冲动追高）：
+    - A股：北京时间 14:40 ~ 15:00
+    - 港股：北京时间 15:40 ~ 16:00
+    - 美股：美东时间 15:40 ~ 16:00 ET
+    """
+    if market == "美股":
+        et = _to_us_eastern(now)
+        if et.weekday() >= 5:
+            return False
+        hm = et.hour * 100 + et.minute
+        return 1540 <= hm <= 1600
+    dt = now or datetime.datetime.now()
+    if dt.weekday() >= 5:
+        return False
+    hm = dt.hour * 100 + dt.minute
+    if market == "港股":
+        return 1540 <= hm <= 1600
+    return 1440 <= hm <= 1500
+
+
+def smooth_target_position_pct(difficulty: float, market: str = "A股", strategy_version: str = "v1") -> float:
+    """
+    平滑连续的目标仓位曲线（彻底消除 55 分阶梯悬崖导致的 58%->72% 突跳追高 Bug）：
+    - 标准模式（v1 全市场 & v2 A/港股）：(20->88%, 40->76%, 60->60%, 75->50%, 90->38%) 分段线性插值
+    - 美股 v2 双体制模式：(<=60->90%, 75->72%, 90->40%) 平滑过渡
+    """
+    d = max(15.0, min(95.0, float(difficulty)))
+    if str(strategy_version).lower() == "v2" and market == "美股":
+        knots = [(15.0, 90.0), (60.0, 90.0), (75.0, 72.0), (90.0, 40.0), (95.0, 38.0)]
+    else:
+        knots = [(15.0, 88.0), (20.0, 88.0), (40.0, 76.0), (60.0, 60.0), (75.0, 50.0), (90.0, 38.0), (95.0, 38.0)]
+    for i in range(len(knots) - 1):
+        x0, y0 = knots[i]
+        x1, y1 = knots[i + 1]
+        if x0 <= d <= x1:
+            t = (d - x0) / max(1e-9, x1 - x0)
+            return round(y0 + t * (y1 - y0), 1)
+    return knots[-1][1]
+
+
 def is_market_eod_backup_window(market: str, now: Optional[datetime.datetime] = None) -> Tuple[bool, str]:
     """
     判断指定市场是否进入收盘后无损备份窗口，并返回该市场对应的交易日日期字符串：
@@ -229,6 +271,9 @@ def run_autonomous_cycle(
     confirm_ticks: int = 2,
     pending_signals: Optional[Dict[str, Dict[str, Any]]] = None,
     market: str = "A股",
+    max_positions: int = 6,
+    require_eod_buy_window: bool = False,
+    now_dt: Optional[datetime.datetime] = None,
 ) -> Dict[str, Any]:
     """
     核心单次巡检与自主模拟决策引擎（支持 A股/港股/美股 30 秒准实时 + 连续 N 拍确认防盘中毛刺）：
@@ -359,52 +404,77 @@ def run_autonomous_cycle(
                         work_pf["positions"][code]["tp1_taken"] = True
                     actions_taken.append(tr)
 
-    # 4. 扫描自主建仓 / 补仓机会（当仓位低于目标仓位 10% 以上且非高难度避险期）
+    # 4. 扫描自主建仓 / 补仓机会（平滑目标仓位防阶梯悬崖 + 持仓上限 max_positions + 尾盘冷静窗口 + 连续确认 + 每次最多补1只）
     summary_mid = compute_portfolio_summary(work_pf)
-    target_pos_pct = float(regime["target_position"]) * 100.0
+    target_pos_pct = smooth_target_position_pct(eff_difficulty, market=mkt_cfg["market"], strategy_version=strat_ver)
     pos_gap_pct = target_pos_pct - summary_mid["position_pct"]
+    active_pos_count = sum(1 for p in work_pf.get("positions", {}).values() if int(p.get("shares") or 0) > 0)
+    in_buy_window = (not require_eod_buy_window) or is_market_eod_buy_window(mkt_cfg["market"], now_dt)
 
-    if allow_auto_buy and eff_difficulty < 76.0 and pos_gap_pct >= 10.0 and summary_mid["cash"] >= 5000.0:
-        max_single_amt = summary_mid["total_equity"] * 0.20
-        ind_counter: Dict[str, int] = {}
-        for p in work_pf.get("positions", {}).values():
-            ind = p.get("industry") or "-"
-            ind_counter[ind] = ind_counter.get(ind, 0) + 1
-
-        avail_budget = min(summary_mid["cash"], summary_mid["total_equity"] * (pos_gap_pct / 100.0))
-
-        for c in ranked:
-            if avail_budget < 4000.0:
-                break
-            code = c["code"]
-            price = c.get("price")
-            if not price or price <= 0:
-                continue
-            if code in work_pf.get("positions", {}):
-                continue
-            ind = c.get("industry") or "-"
-            if ind != "-" and ind_counter.get(ind, 0) >= 2:
-                continue
-
-            entry = evaluate_entry_signal(c, difficulty=eff_difficulty, config=cfg)
-            if entry["signal"] == "观察等待":
-                continue
-            if entry["signal"] == "分批低吸" and entry["first_batch_pct"] <= 0:
-                continue
-
-            alloc_amt = min(avail_budget, max_single_amt, max(c.get("target_amount") or 0.0, max_single_amt * 0.6))
-            qty = calc_buy_quantity(alloc_amt, price, code, c["market"], fee_rate=float(cfg.get("fee_rate", 0.0015)), allow_odd_lot=False)
-            if qty["shares"] <= 0:
-                continue
-
-            tr = execute_buy(
-                work_pf, code, c["name"], c["market"], ind, price, qty["shares"],
-                reason=f"自主择时建仓({entry['signal']})", extra_meta=c,
+    buy_ready = (
+        allow_auto_buy
+        and in_buy_window
+        and eff_difficulty < 76.0
+        and active_pos_count < max_positions
+        and pos_gap_pct >= 12.0
+        and summary_mid["cash"] >= 5000.0
+    )
+    if not buy_ready:
+        sig_tracker.pop("__AUTO_BUY__", None)
+    else:
+        prev_b = sig_tracker.get("__AUTO_BUY__")
+        b_hits = (int(prev_b.get("hits", 0)) + 1) if (prev_b and prev_b.get("signal") == "AUTO_BUY") else 1
+        sig_tracker["__AUTO_BUY__"] = {"signal": "AUTO_BUY", "hits": b_hits}
+        if b_hits < req_ticks:
+            pending_warnings.append(
+                f"{mkt_cfg['market']} 仓位缺口 {pos_gap_pct:.1f}%（当前{summary_mid['position_pct']:.1f}% < 目标{target_pos_pct:.1f}%），"
+                f"补位确认 {b_hits}/{req_ticks} 拍"
             )
-            if tr:
-                actions_taken.append(tr)
-                avail_budget -= qty["total_cash_needed"]
+        else:
+            sig_tracker.pop("__AUTO_BUY__", None)
+            max_single_amt = summary_mid["total_equity"] * 0.20
+            ind_counter: Dict[str, int] = {}
+            for p in work_pf.get("positions", {}).values():
+                ind = p.get("industry") or "-"
                 ind_counter[ind] = ind_counter.get(ind, 0) + 1
+
+            avail_budget = min(summary_mid["cash"], summary_mid["total_equity"] * (pos_gap_pct / 100.0))
+
+            for c in ranked:
+                if avail_budget < 4000.0 or active_pos_count >= max_positions:
+                    break
+                code = c["code"]
+                price = c.get("price")
+                if not price or price <= 0:
+                    continue
+                if code in work_pf.get("positions", {}):
+                    continue
+                ind = c.get("industry") or "-"
+                if ind != "-" and ind_counter.get(ind, 0) >= 2:
+                    continue
+
+                entry = evaluate_entry_signal(c, difficulty=eff_difficulty, config=cfg)
+                if entry["signal"] == "观察等待":
+                    continue
+                if entry["signal"] == "分批低吸" and entry["first_batch_pct"] <= 0:
+                    continue
+
+                alloc_amt = min(avail_budget, max_single_amt, max(c.get("target_amount") or 0.0, max_single_amt * 0.6))
+                qty = calc_buy_quantity(alloc_amt, price, code, c["market"], fee_rate=float(cfg.get("fee_rate", 0.0015)), allow_odd_lot=False)
+                if qty["shares"] <= 0:
+                    continue
+
+                tr = execute_buy(
+                    work_pf, code, c["name"], c["market"], ind, price, qty["shares"],
+                    reason=f"自主尾盘冷静补位({entry['signal']})", extra_meta=c,
+                )
+                if tr:
+                    actions_taken.append(tr)
+                    avail_budget -= qty["total_cash_needed"]
+                    ind_counter[ind] = ind_counter.get(ind, 0) + 1
+                    active_pos_count += 1
+                    # 单次巡检最多冷静补位 1 只，杜绝盘中脉冲一口气重仓扫货
+                    break
 
     record_equity_snapshot(work_pf, label=today)
     final_summary = compute_portfolio_summary(work_pf)
@@ -474,6 +544,7 @@ def run_once_for_market(
     confirm_ticks: int = 2,
     force_log: bool = True,
     today_str: Optional[str] = None,
+    require_eod_buy_window: bool = False,
 ) -> Dict[str, Any]:
     mkt_cfg = MARKET_MONITOR_CONFIG.get(market, MARKET_MONITOR_CONFIG["A股"])
     sym = mkt_cfg["symbol"]
@@ -504,6 +575,8 @@ def run_once_for_market(
         dry_run=dry_run,
         confirm_ticks=confirm_ticks,
         market=market,
+        max_positions=6,
+        require_eod_buy_window=require_eod_buy_window,
     )
 
     if not dry_run:
@@ -692,6 +765,7 @@ def main() -> int:
                                 allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
                                 confirm_ticks=args.confirm_ticks, force_log=should_log,
                                 today_str=mkt_today,
+                                require_eod_buy_window=True,
                             )
                         if should_log:
                             last_logged_slot[m] = slot
