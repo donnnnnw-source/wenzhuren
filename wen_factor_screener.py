@@ -214,6 +214,41 @@ def normalize_code(code: str) -> str:
     return str(code or "").strip().upper()
 
 
+def normalize_industry_group(industry: str) -> str:
+    """
+    将不同数据源/市场的细分行业名称归并为统一风控大类，防止“银行/银行Ⅱ/保险/其他金融”
+    因命名分裂穿透 max_industry_count=2 行业集中度限制。
+    """
+    raw = str(industry or "").strip()
+    if not raw or raw == "-":
+        return "-"
+    if any(k in raw for k in ["银行", "保险", "金融", "证券", "非银", "信托"]):
+        return "大金融"
+    if any(k in raw for k in ["石油", "油气", "炼化", "天然气"]) or raw == "能源":
+        return "油气能源"
+    if "煤炭" in raw:
+        return "煤炭能源"
+    if any(k in raw for k in ["白酒", "食品", "食物", "饮料", "乳品", "日常消费", "必需消费"]):
+        return "必需消费"
+    if "家电" in raw:
+        return "家用电器"
+    if any(k in raw for k in ["通信", "通讯", "电讯"]):
+        return "通信服务"
+    if "半导体" in raw:
+        return "半导体"
+    if any(k in raw for k in ["互联网", "软件", "信息技术", "计算机", "资讯科技", "媒体"]):
+        return "科技互联网"
+    if any(k in raw for k in ["医药", "医疗", "制药", "生物"]):
+        return "医药医疗"
+    if any(k in raw for k in ["电商", "零售", "本地生活"]):
+        return "电商零售"
+    if any(k in raw for k in ["汽车", "乘用车"]):
+        return "汽车制造"
+    if any(k in raw for k in ["公用事业", "电力", "燃气", "水务"]):
+        return "公用事业"
+    return raw
+
+
 def infer_market(code: str, raw_market: str = "") -> str:
     """优先使用显式市场字段，缺失时依据代码格式自动推断港股/A股/美股"""
     m = str(raw_market or "").strip()
@@ -579,7 +614,8 @@ def screen_stocks(
             mom_proxy = res_mom
 
         # 金融行业高杠杆属于商业模式固有属性，做横截面中性化处理（v2 按非金融样本动态中位数校准）
-        is_financial = any(k in industry for k in ["银行", "保险", "金融", "证券", "非银"])
+        ind_group = normalize_industry_group(industry)
+        is_financial = ind_group == "大金融"
         debt_penalty = 50.0 if is_financial else debt
 
         candidates.append(
@@ -588,6 +624,7 @@ def screen_stocks(
                 "name": name,
                 "market": market,
                 "industry": industry,
+                "industry_group": ind_group,
                 "price": price,
                 "mkt_cap": mkt_cap,
                 "turnover": turnover,
@@ -656,7 +693,7 @@ def screen_stocks(
                 break
             if c["code"] not in hold_set:
                 continue
-            ind = c["industry"] or "-"
+            ind = c.get("industry_group") or normalize_industry_group(c["industry"])
             if max_industry_count > 0 and ind != "-" and industry_counter.get(ind, 0) >= max_industry_count:
                 continue
             selected_indices.append(idx)
@@ -668,7 +705,7 @@ def screen_stocks(
             break
         if idx in selected_set:
             continue
-        ind = c["industry"] or "-"
+        ind = c.get("industry_group") or normalize_industry_group(c["industry"])
         if max_industry_count > 0 and ind != "-" and industry_counter.get(ind, 0) >= max_industry_count:
             industry_capped_indices.add(idx)
             continue

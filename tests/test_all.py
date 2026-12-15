@@ -99,8 +99,8 @@ class TestCoreScreener(unittest.TestCase):
         selected = [r for r in ranked if r["action"] == "入选组合"]
         skipped = [r for r in ranked if r["action"] == "行业限额跳过"]
         self.assertEqual(len(selected), 3)
-        self.assertEqual(regime["industry_distribution"]["金融银行"], 2)
-        self.assertEqual(regime["industry_distribution"]["石油能源"], 1)
+        self.assertEqual(regime["industry_distribution"]["大金融"], 2)
+        self.assertEqual(regime["industry_distribution"]["油气能源"], 1)
         self.assertEqual(len(skipped), 2)
 
     def test_broker_csv_units_and_quotes(self):
@@ -482,6 +482,102 @@ class TestAutoMonitorTrader(unittest.TestCase):
             confirm_ticks=1, market="A股", max_positions=1, require_eod_buy_window=True, now_dt=eod_t,
         )
         self.assertEqual(len(r_cap["actions_taken"]), 0)
+
+    def test_industry_group_normalization_prevents_financial_breach(self):
+        """验证不同金融细分命名（银行/保险/其他金融/非银金融）统一归并大金融，严格限制 <=2 只"""
+        for raw in ["银行", "银行Ⅱ", "金融银行", "保险", "保险Ⅱ", "非银金融", "其他金融", "金融投资"]:
+            self.assertEqual(wfs.normalize_industry_group(raw), "大金融")
+        self.assertEqual(wfs.normalize_industry_group("石油及天然气"), "油气能源")
+        self.assertEqual(wfs.normalize_industry_group("日常消费品"), "必需消费")
+
+        rows = [
+            {"股票代码": "00939.HK", "股票名称": "建行", "市场": "港股", "行业": "银行", "最新价": 10, "总市值_亿": 20000, "日均成交额_万": 200000, "PE_TTM": 5, "PB": 0.5, "股息回购率_%": 7, "ROE_%": 12, "资产负债率_%": 91, "残差动量得分": 0.4, "年化波动率_%": 18},
+            {"股票代码": "01299.HK", "股票名称": "友邦", "市场": "港股", "行业": "保险", "最新价": 70, "总市值_亿": 8000, "日均成交额_万": 200000, "PE_TTM": 7, "PB": 0.8, "股息回购率_%": 6, "ROE_%": 14, "资产负债率_%": 88, "残差动量得分": 0.3, "年化波动率_%": 19},
+            {"股票代码": "00388.HK", "股票名称": "港交所", "市场": "港股", "行业": "其他金融", "最新价": 300, "总市值_亿": 4000, "日均成交额_万": 200000, "PE_TTM": 8, "PB": 0.9, "股息回购率_%": 6.5, "ROE_%": 20, "资产负债率_%": 85, "残差动量得分": 0.35, "年化波动率_%": 20},
+            {"股票代码": "00005.HK", "股票名称": "汇丰", "市场": "港股", "行业": "金融银行", "最新价": 120, "总市值_亿": 18000, "日均成交额_万": 150000, "PE_TTM": 6, "PB": 0.7, "股息回购率_%": 6.8, "ROE_%": 13, "资产负债率_%": 93, "残差动量得分": 0.32, "年化波动率_%": 19},
+            {"股票代码": "00941.HK", "股票名称": "中移动", "市场": "港股", "行业": "电讯", "最新价": 75, "总市值_亿": 16000, "日均成交额_万": 150000, "PE_TTM": 11, "PB": 1.0, "股息回购率_%": 6.5, "ROE_%": 10, "资产负债率_%": 33, "残差动量得分": 0.1, "年化波动率_%": 16},
+            {"股票代码": "00883.HK", "股票名称": "中海油", "市场": "港股", "行业": "石油及天然气", "最新价": 20, "总市值_亿": 10000, "日均成交额_万": 150000, "PE_TTM": 7, "PB": 1.1, "股息回购率_%": 6.5, "ROE_%": 15, "资产负债率_%": 30, "残差动量得分": 0.15, "年化波动率_%": 28},
+        ]
+        _, ranked, _ = wfs.screen_stocks(rows, market_filter="港股", difficulty=60, top_n=4, max_industry_count=2)
+        selected = [c for c in ranked if c["action"] == "入选组合"]
+        fin_count = sum(1 for c in selected if wfs.normalize_industry_group(c["industry"]) == "大金融")
+        self.assertLessEqual(fin_count, 2)
+
+    def test_us_secid_fallback_and_objective_difficulty(self):
+        """验证美股显式 secid 附带另一交易所兜底，以及破位高波触发 >=76 客观避险难度"""
+        import json
+        import tempfile
+
+        sids = fmd.to_eastmoney_secids("WMT", "美股", "106.WMT")
+        self.assertEqual(sids, ["106.WMT", "105.WMT"])
+
+        # 构造连续下跌 + 剧烈震荡 220 天日线 -> 跌破 MA60 & MA200 且高波动，客观难度应 >= 76
+        bars = []
+        price = 5000.0
+        for i in range(220):
+            if i < 180:
+                price *= 1.0005
+            else:
+                price *= (0.965 if i % 2 == 0 else 1.02)
+            bars.append({"date": f"2026-{(i // 28) + 1:02d}-{(i % 28) + 1:02d}", "close": round(price, 2)})
+        diff_info = fmd.evaluate_market_objective_difficulty(bars)
+        self.assertFalse(diff_info["above_ma200"])
+        self.assertGreaterEqual(diff_info["objective_difficulty"], 76.0)
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            json.dump({"benchmarks": {"美股": {"objective_difficulty": 78.5}}}, tf)
+            snap_file = tf.name
+        try:
+            self.assertAlmostEqual(amt.load_objective_difficulty("美股", snapshot_path=snap_file, fallback=60.0), 78.5)
+            self.assertAlmostEqual(amt.load_objective_difficulty("A股", snapshot_path=snap_file, fallback=60.0), 60.0)
+        finally:
+            os.remove(snap_file)
+
+    def test_ex_dividend_auto_credit_prevents_false_stop_loss(self):
+        """验证高息股除权缺口（-9%）自动识别派息入账、下调成本/最高价且绝不误触发 -8% 硬止损（且同日幂等）"""
+        pf = pt.create_empty_portfolio(200000.0, market="A股")
+        pt.execute_buy(pf, "601939.SH", "建设银行", "A股", "银行Ⅱ", 10.0, 2000, reason="建仓")
+        pf["positions"]["601939.SH"]["buy_date"] = "2026-06-01"
+        pf["positions"]["601939.SH"]["last_quote_date"] = "2026-06-15"
+        cash_before = pf["cash"]
+
+        # 次日除权：昨收 10.00 -> 交易所今日除权参考价 f18 = 9.10（每股派息 0.90 元），现价 9.12（官方涨跌幅 +0.22%）
+        pool = wfs.load_csv_rows(os.path.join(BASE_DIR, "live_stock_pool.csv"))
+        live_q = {
+            "601939.SH": {"price": 9.12, "prev_close": 9.10, "chg_pct": 0.22, "pe": 8.0, "pb": 0.8},
+        }
+        res1 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes=live_q,
+            hs300={"last": 4000.0, "chg_pct": 0.1}, base_difficulty=60.0,
+            today_str="2026-06-16", allow_auto_buy=False, confirm_ticks=1, market="A股",
+        )
+        # 必须仍持有 2000 股（绝不被冤杀止损），且现金自动增加 0.90 * 2000 = 1800 元
+        self.assertIn("601939.SH", pf["positions"])
+        self.assertEqual(pf["positions"]["601939.SH"]["shares"], 2000)
+        self.assertAlmostEqual(pf["cash"] - cash_before, 1800.0, places=2)
+        self.assertAlmostEqual(pf["positions"]["601939.SH"]["avg_cost"], 9.10, places=2)
+        self.assertTrue(any(tr["side"] == "DIVIDEND" for tr in res1["actions_taken"]))
+
+        # 同一交易日再次巡检必须幂等（绝不重复派息）
+        cash_after_div = pf["cash"]
+        res2 = amt.run_autonomous_cycle(
+            portfolio=pf, pool_rows=pool, live_quotes=live_q,
+            hs300={"last": 4000.0, "chg_pct": 0.1}, base_difficulty=60.0,
+            today_str="2026-06-16", allow_auto_buy=False, confirm_ticks=1, market="A股",
+        )
+        self.assertAlmostEqual(pf["cash"], cash_after_div, places=2)
+        self.assertEqual(len(res2["actions_taken"]), 0)
+
+    def test_launchd_plist_generation(self):
+        """验证 macOS launchd 常驻配置生成完整且包含六盘与收盘无损备份参数"""
+        import install_launchd
+
+        plist_data = install_launchd.build_plist_dict(BASE_DIR)
+        self.assertEqual(plist_data["Label"], install_launchd.LABEL)
+        self.assertTrue(plist_data["KeepAlive"])
+        self.assertTrue(plist_data["RunAtLoad"])
+        self.assertIn("--race-v2", plist_data["ProgramArguments"])
+        self.assertIn("--eod-backup", plist_data["ProgramArguments"])
 
 
 if __name__ == "__main__":

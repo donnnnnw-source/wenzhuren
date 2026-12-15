@@ -30,11 +30,13 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from fetch_market_data import DEFAULT_WATCHLIST, fetch_em_batch_quotes, http_get_json
 from paper_trader import (
     MARKET_CURRENCY,
+    apply_ex_dividend_adjustment,
     calc_buy_quantity,
     compute_portfolio_summary,
     create_empty_portfolio,
@@ -46,7 +48,13 @@ from paper_trader import (
     get_market_currency,
     record_equity_snapshot,
 )
-from wen_factor_screener import load_csv_rows, normalize_code, screen_stocks
+from wen_factor_screener import (
+    MARKET_PRESETS,
+    load_csv_rows,
+    normalize_code,
+    normalize_industry_group,
+    screen_stocks,
+)
 
 try:
     from zoneinfo import ZoneInfo
@@ -259,6 +267,124 @@ def estimate_intraday_difficulty(base_difficulty: float, hs300: Optional[Dict[st
     return round(max(15.0, min(95.0, base_difficulty + delta)), 1)
 
 
+def load_objective_difficulty(
+    market: str,
+    snapshot_path: str = "market_snapshot.json",
+    fallback: float = 60.0,
+) -> float:
+    """
+    优先从 market_snapshot.json 读取该市场基于 MA60/MA200 与 20 日波动率计算的客观基础操作难度，
+    彻底解除固定 60 分死锁；若快照缺失或字段不全则回退至 fallback。
+    """
+    try:
+        if not snapshot_path or not os.path.exists(snapshot_path):
+            return float(fallback)
+        with open(snapshot_path, "r", encoding="utf-8") as f:
+            snap = json.load(f)
+        bm = (snap.get("benchmarks") or {}).get(market) or {}
+        if bm.get("objective_difficulty") is not None:
+            return round(max(20.0, min(92.0, float(bm["objective_difficulty"]))), 1)
+        if bm.get("slider1_vol_score") is not None and bm.get("slider2_trend_score") is not None:
+            s_sum = float(bm["slider1_vol_score"]) + float(bm["slider2_trend_score"])
+            return round(max(30.0, min(88.0, 30.0 + s_sum * 1.45)), 1)
+    except Exception:
+        pass
+    return float(fallback)
+
+
+def maybe_refresh_stock_pool(
+    repo_dir: str,
+    input_csv: str = "live_stock_pool.csv",
+    snapshot_path: str = "market_snapshot.json",
+    max_age_hours: float = 18.0,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """
+    当股票池 CSV 或宏观快照 JSON 缺失或超过 max_age_hours 未更新时，自动调用 fetch_market_data.py
+    进行原子刷新，彻底杜绝静态动量/波动率因子静默过期。失败时保留旧文件不中断盯盘。
+    """
+    csv_abs = input_csv if os.path.isabs(input_csv) else os.path.join(repo_dir, input_csv)
+    snap_abs = snapshot_path if os.path.isabs(snapshot_path) else os.path.join(repo_dir, snapshot_path)
+    now_ts = time.time()
+
+    need_refresh = False
+    reasons: List[str] = []
+    for label, p in [("pool_csv", csv_abs), ("snapshot_json", snap_abs)]:
+        if not os.path.exists(p):
+            need_refresh = True
+            reasons.append(f"{label}缺失")
+        else:
+            age_h = (now_ts - os.path.getmtime(p)) / 3600.0
+            if age_h >= max_age_hours:
+                need_refresh = True
+                reasons.append(f"{label}已过期({age_h:.1f}h)")
+
+    if not need_refresh:
+        return {"refreshed": False, "ok": True, "reason": "数据新鲜无需刷新"}
+    if dry_run:
+        return {"refreshed": False, "ok": True, "reason": f"dry-run 跳过刷新({','.join(reasons)})"}
+
+    script = os.path.join(repo_dir, "fetch_market_data.py")
+    if not os.path.exists(script):
+        return {"refreshed": False, "ok": False, "reason": "未找到 fetch_market_data.py"}
+
+    try:
+        proc = subprocess.run(
+            [sys.executable, script, "--market", "全部", "--output", csv_abs, "--snapshot", snap_abs],
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if proc.returncode == 0:
+            return {"refreshed": True, "ok": True, "reason": f"自动刷新成功({','.join(reasons)})"}
+        err = (proc.stderr or proc.stdout or "").strip()[-240:]
+        return {"refreshed": False, "ok": False, "reason": f"刷新失败保留旧文件: {err}"}
+    except Exception as exc:
+        return {"refreshed": False, "ok": False, "reason": f"刷新异常保留旧文件: {exc}"}
+
+
+def send_alert_notification(title: str, message: str, enabled: bool = True) -> None:
+    """
+    成交/除权/风控异常主动通知（绝不阻塞主循环）：
+    1. macOS 原生系统通知（osascript）；
+    2. 可选环境变量 WEN_ALERT_WEBHOOK_URL（支持飞书/企微/钉钉文本推送，严禁硬编码 URL）。
+    """
+    if not enabled:
+        return
+    clean_title = str(title).replace('"', "'").replace("\n", " ")[:80]
+    clean_msg = str(message).replace('"', "'").replace("\n", " ")[:240]
+
+    if sys.platform == "darwin":
+        try:
+            subprocess.run(
+                ["osascript", "-e", f'display notification "{clean_msg}" with title "{clean_title}"'],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
+
+    webhook = os.environ.get("WEN_ALERT_WEBHOOK_URL", "").strip()
+    if webhook.startswith(("http://", "https://")):
+        try:
+            payload = json.dumps(
+                {"msg_type": "text", "content": {"text": f"[{clean_title}] {clean_msg}"}},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                webhook,
+                data=payload,
+                headers={"Content-Type": "application/json; charset=utf-8"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                pass
+        except Exception:
+            pass
+
+
 def run_autonomous_cycle(
     portfolio: Dict[str, Any],
     pool_rows: List[Dict[str, Any]],
@@ -314,22 +440,43 @@ def run_autonomous_cycle(
                 row["资产负债率_%"] = q["debt"]
         updated_pool.append(row)
 
+    actions_taken: List[Dict[str, Any]] = []
+    t1_blocked_notes: List[str] = []
+    pending_warnings: List[str] = []
+
     for code, pos in work_pf.get("positions", {}).items():
         q = live_quotes.get(code)
         if q and q.get("price") and q["price"] > 0:
             p = float(q["price"])
+            prev_book_price = float(pos.get("current_price") or 0.0)
+            ex_ref = q.get("prev_close")
+            if prev_book_price > 0 and ex_ref and float(ex_ref) > 0:
+                div_tr = apply_ex_dividend_adjustment(
+                    work_pf,
+                    code=code,
+                    prev_book_price=prev_book_price,
+                    ex_ref_price=float(ex_ref),
+                    today_str=today,
+                    live_price=p,
+                    chg_pct=q.get("chg_pct"),
+                )
+                if div_tr:
+                    actions_taken.append(div_tr)
+
             pos["current_price"] = round(p, 3)
             pos["peak_price"] = round(max(float(pos.get("peak_price") or p), p), 3)
+            pos["last_quote_date"] = today
             if q.get("pe") is not None:
                 pos["pe"] = q["pe"]
 
-    # 2. 执行对应市场多因子打分（自动识别账本中的 v1 / v2 策略版本与持仓缓冲带）
+    # 2. 执行对应市场多因子打分（自动识别账本中的 v1 / v2 策略版本、分市场阈值与持仓缓冲带）
     strat_ver = str(work_pf.get("strategy_version") or "v1").lower()
+    mkt_preset = MARKET_PRESETS.get(mkt_cfg["market"], MARKET_PRESETS["A股"])
     regime, ranked, _ = screen_stocks(
         rows=updated_pool,
         market_filter=mkt_cfg["market"],
-        min_mkt_cap=80.0,
-        min_turnover_wan=5000.0,
+        min_mkt_cap=float(mkt_preset["min_cap"]),
+        min_turnover_wan=float(mkt_preset["min_turnover"]),
         difficulty=eff_difficulty,
         top_n=8,
         total_capital=compute_portfolio_summary(work_pf)["total_equity"],
@@ -340,10 +487,6 @@ def run_autonomous_cycle(
         existing_holdings=list(work_pf.get("positions", {}).keys()),
     )
     ranked_map = {c["code"]: c for c in ranked}
-
-    actions_taken: List[Dict[str, Any]] = []
-    t1_blocked_notes: List[str] = []
-    pending_warnings: List[str] = []
 
     # 3. 扫描持仓卖出纪律（止损 > 强止盈 > 移动止盈 > 一档分批止盈）
     for code in list(work_pf.get("positions", {}).keys()):
@@ -435,8 +578,10 @@ def run_autonomous_cycle(
             max_single_amt = summary_mid["total_equity"] * 0.20
             ind_counter: Dict[str, int] = {}
             for p in work_pf.get("positions", {}).values():
-                ind = p.get("industry") or "-"
-                ind_counter[ind] = ind_counter.get(ind, 0) + 1
+                if int(p.get("shares") or 0) <= 0:
+                    continue
+                ind_g = normalize_industry_group(p.get("industry") or "-")
+                ind_counter[ind_g] = ind_counter.get(ind_g, 0) + 1
 
             avail_budget = min(summary_mid["cash"], summary_mid["total_equity"] * (pos_gap_pct / 100.0))
 
@@ -450,7 +595,8 @@ def run_autonomous_cycle(
                 if code in work_pf.get("positions", {}):
                     continue
                 ind = c.get("industry") or "-"
-                if ind != "-" and ind_counter.get(ind, 0) >= 2:
+                ind_g = c.get("industry_group") or normalize_industry_group(ind)
+                if ind_g != "-" and ind_counter.get(ind_g, 0) >= 2:
                     continue
 
                 entry = evaluate_entry_signal(c, difficulty=eff_difficulty, config=cfg)
@@ -471,7 +617,7 @@ def run_autonomous_cycle(
                 if tr:
                     actions_taken.append(tr)
                     avail_budget -= qty["total_cash_needed"]
-                    ind_counter[ind] = ind_counter.get(ind, 0) + 1
+                    ind_counter[ind_g] = ind_counter.get(ind_g, 0) + 1
                     active_pos_count += 1
                     # 单次巡检最多冷静补位 1 只，杜绝盘中脉冲一口气重仓扫货
                     break
@@ -545,6 +691,9 @@ def run_once_for_market(
     force_log: bool = True,
     today_str: Optional[str] = None,
     require_eod_buy_window: bool = False,
+    snapshot_path: str = "market_snapshot.json",
+    use_snapshot_difficulty: bool = True,
+    notify: bool = False,
 ) -> Dict[str, Any]:
     mkt_cfg = MARKET_MONITOR_CONFIG.get(market, MARKET_MONITOR_CONFIG["A股"])
     sym = mkt_cfg["symbol"]
@@ -553,6 +702,12 @@ def run_once_for_market(
             pf = json.load(f)
     else:
         pf = create_empty_portfolio(capital, market=market)
+
+    eff_base_diff = (
+        load_objective_difficulty(market, snapshot_path=snapshot_path, fallback=difficulty)
+        if use_snapshot_difficulty
+        else difficulty
+    )
 
     pool_rows = load_csv_rows(input_csv)
     watch_items = [x for x in DEFAULT_WATCHLIST if x["market"] == market]
@@ -569,7 +724,7 @@ def run_once_for_market(
         pool_rows=pool_rows,
         live_quotes=live_quotes,
         hs300=idx_quote,
-        base_difficulty=difficulty,
+        base_difficulty=eff_base_diff,
         today_str=today_str,
         allow_auto_buy=allow_auto_buy,
         dry_run=dry_run,
@@ -580,10 +735,19 @@ def run_once_for_market(
     )
 
     if not dry_run:
-        with open(ledger_path, "w", encoding="utf-8") as f:
+        tmp_ledger = f"{ledger_path}.tmp.{os.getpid()}"
+        with open(tmp_ledger, "w", encoding="utf-8") as f:
             json.dump(pf, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_ledger, ledger_path)
         if force_log or res["actions_taken"] or res["pending_warnings"] or res["t1_blocked_notes"]:
             append_monitor_log(log_path, res)
+        if notify and res["actions_taken"]:
+            ver = str(pf.get("strategy_version") or "v1").upper()
+            summary_txt = "；".join(
+                f"{tr['side']} {tr['code']} {tr['name']} {tr['shares']}股@{sym}{tr['price']:.2f}"
+                for tr in res["actions_taken"][:3]
+            )
+            send_alert_notification(f"多因子模拟盘 · {market} [{ver}] 触发事件", summary_txt, enabled=True)
 
     s = res["summary"]
     idx_q = res.get("index_quote")
@@ -699,17 +863,22 @@ def main() -> int:
     parser.add_argument("--eod-backup", action="store_true", help="各市场收盘后 5 分钟自动无损提交并推送至 GitHub")
     parser.add_argument("--eod-backup-now", action="store_true", help="立即执行一次收盘刷新与无损 GitHub 备份")
     parser.add_argument("--input", default="live_stock_pool.csv", help="基础多因子股票池 CSV")
+    parser.add_argument("--snapshot", default="market_snapshot.json", help="宏观趋势难度参考快照 JSON")
     parser.add_argument("--ledger", default="", help="单市场模拟盘账本 JSON（留空则按市场自动匹配默认账本）")
     parser.add_argument("--log", default="", help="单市场监控日志路径（留空则按市场自动匹配默认日志）")
     parser.add_argument("--capital", type=float, default=200000.0, help="若无账本时的初始本金")
-    parser.add_argument("--difficulty", type=float, default=60.0, help="基础操作难度")
+    parser.add_argument("--difficulty", type=float, default=60.0, help="快照缺失时的兜底基础操作难度")
+    parser.add_argument("--fixed-difficulty", action="store_true", help="强制使用 --difficulty 固定难度，不读取 market_snapshot.json")
     parser.add_argument("--no-auto-buy", action="store_true", help="仅监控与执行止盈/止损卖出，不自动买入")
+    parser.add_argument("--no-auto-refresh-pool", action="store_true", help="关闭守护进程跨日自动刷新股票池")
     parser.add_argument("--race-v2", action="store_true", help="开启 v1 基准盘 + v2 升级挑战盘六盘并行赛马监控与自动收盘备份")
     parser.add_argument("--dry-run", action="store_true", help="仅预演不修改账本与日志")
     args = parser.parse_args()
 
     repo_dir = os.path.dirname(os.path.abspath(__file__))
     markets = ["A股", "港股", "美股"] if args.market == "全部" else [args.market]
+    use_snap_diff = not args.fixed_difficulty
+    snapshot_abs = args.snapshot if os.path.isabs(args.snapshot) else os.path.join(repo_dir, args.snapshot)
 
     def get_market_targets(m: str) -> List[Tuple[str, str, str]]:
         """返回该市场需要并行盯盘的 (version_tag, ledger_path, log_path) 列表"""
@@ -730,6 +899,8 @@ def main() -> int:
                     capital=args.capital, difficulty=args.difficulty,
                     allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
                     confirm_ticks=args.confirm_ticks, force_log=True,
+                    snapshot_path=snapshot_abs,
+                    use_snapshot_difficulty=use_snap_diff,
                 )
                 all_files.extend([os.path.basename(lp), os.path.basename(logp)])
         bk = eod_lossless_git_backup(repo_dir, all_files, dry_run=args.dry_run)
@@ -741,14 +912,25 @@ def main() -> int:
         race_txt = "v1+v2六盘赛马" if args.race_v2 else "v1标准三盘"
         print(
             f"[启动 30s 多市场准实时守护盯盘({race_txt})] 监控市场: {','.join(markets)} | 每 {interval} 秒轮询（连续 {args.confirm_ticks} 拍防毛刺）| "
+            f"动态客观难度: {'开启(读market_snapshot.json)' if use_snap_diff else '固定'} | "
+            f"自动刷新股票池: {'开启(18h)' if not args.no_auto_refresh_pool else '关闭'} | "
             f"各市场收盘后自动无损推送GitHub: {'开启(A股15:05 / 港股16:05 / 美股16:05 ET)' if args.eod_backup else '关闭'}...",
             flush=True,
         )
         last_idle_hour = -1
         last_logged_slot: Dict[str, str] = {}
         last_backup_date: Dict[str, str] = {}
+        last_pool_check_ts = 0.0
         while True:
             now = datetime.datetime.now().astimezone()
+            if (not args.no_auto_refresh_pool) and (time.time() - last_pool_check_ts >= 3600.0):
+                last_pool_check_ts = time.time()
+                rf = maybe_refresh_stock_pool(
+                    repo_dir, input_csv=args.input, snapshot_path=snapshot_abs, max_age_hours=18.0, dry_run=args.dry_run
+                )
+                if rf.get("refreshed") or (not rf.get("ok")):
+                    print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [股票池自动保鲜] {rf['reason']}", flush=True)
+
             any_active = False
             for m in markets:
                 targets = get_market_targets(m)
@@ -766,6 +948,9 @@ def main() -> int:
                                 confirm_ticks=args.confirm_ticks, force_log=should_log,
                                 today_str=mkt_today,
                                 require_eod_buy_window=True,
+                                snapshot_path=snapshot_abs,
+                                use_snapshot_difficulty=use_snap_diff,
+                                notify=True,
                             )
                         if should_log:
                             last_logged_slot[m] = slot
@@ -784,8 +969,14 @@ def main() -> int:
                                     allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
                                     confirm_ticks=args.confirm_ticks, force_log=True,
                                     today_str=mkt_date,
+                                    snapshot_path=snapshot_abs,
+                                    use_snapshot_difficulty=use_snap_diff,
+                                    notify=True,
                                 )
                                 bk_files.extend([os.path.basename(lp), os.path.basename(logp)])
+                            for extra_data in [os.path.basename(args.input), os.path.basename(snapshot_abs)]:
+                                if os.path.exists(os.path.join(repo_dir, extra_data)) and extra_data not in bk_files:
+                                    bk_files.append(extra_data)
                             bk = eod_lossless_git_backup(
                                 repo_dir, bk_files,
                                 date_str=f"{mkt_date}-{m}", dry_run=args.dry_run,
@@ -793,8 +984,11 @@ def main() -> int:
                             print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [{m} 收盘无损备份] {bk['status']}: {bk['message']}", flush=True)
                             if bk["ok"]:
                                 last_backup_date[m] = mkt_date
+                            else:
+                                send_alert_notification(f"收盘备份失败 · {m}", bk["message"], enabled=True)
                         except Exception as exc:
                             print(f"[{now.strftime('%H:%M:%S')}] [{m}] 收盘备份异常: {exc}", file=sys.stderr, flush=True)
+                            send_alert_notification(f"收盘归档异常 · {m}", str(exc), enabled=True)
 
             if any_active:
                 time.sleep(interval)
@@ -813,6 +1007,8 @@ def main() -> int:
                     allow_auto_buy=not args.no_auto_buy, dry_run=args.dry_run,
                     confirm_ticks=args.confirm_ticks, force_log=True,
                     today_str=mkt_today,
+                    snapshot_path=snapshot_abs,
+                    use_snapshot_difficulty=use_snap_diff,
                 )
         return 0
 

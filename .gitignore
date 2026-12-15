@@ -6,3 +6,5 @@ PROJECT_MEMORY.md
 research_panel_cache.json
 quant_research_results.json
 quant_round2_results.json
+.launchd_monitor.log
+*.tmp.*

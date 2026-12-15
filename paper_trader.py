@@ -34,6 +34,7 @@ from wen_factor_screener import (
     infer_market,
     load_csv_rows,
     normalize_code,
+    normalize_industry_group,
     safe_float,
     screen_stocks,
 )
@@ -506,6 +507,7 @@ def execute_buy(
             "current_price": round(price, 3),
             "peak_price": round(price, 3),
             "buy_date": now[:10],
+            "last_quote_date": now[:10],
             "pe": meta.get("pe"),
             "value_z": meta.get("value_z", 0.0),
             "ret_1m": meta.get("ret_1m", 0.0),
@@ -591,6 +593,78 @@ def execute_sell(
     return trade
 
 
+def apply_ex_dividend_adjustment(
+    portfolio: Dict[str, Any],
+    code: str,
+    prev_book_price: float,
+    ex_ref_price: float,
+    today_str: str,
+    live_price: Optional[float] = None,
+    chg_pct: Optional[float] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    自动识别并记账现金分红除权事件（防止高息股除权缺口触发 -8% 硬止损冤杀，同时把现金红利入账）：
+    校验条件：
+      1. 同一只标的同一交易日幂等（仅入账一次），且上一记录价来自更早的交易日；
+      2. 除权参考价较账本昨收向下跳空 1.5% ~ 25%；
+      3. 若提供现价与交易所官方涨跌幅 chg_pct，交叉校验 (live/ex_ref - 1)*100 与 chg_pct 误差 <= 1.2%，
+         铁证确认交易所已按 ex_ref_price 除权计价而非真实暴跌。
+    """
+    code = normalize_code(code)
+    positions = portfolio.get("positions", {})
+    if code not in positions:
+        return None
+    pos = positions[code]
+    shares = int(pos.get("shares") or 0)
+    if shares <= 0 or prev_book_price <= 0 or ex_ref_price <= 0:
+        return None
+    if pos.get("last_ex_div_date") == today_str:
+        return None
+    last_q_date = str(pos.get("last_quote_date") or pos.get("buy_date") or "")
+    if last_q_date and last_q_date >= today_str:
+        return None
+
+    gap = prev_book_price - ex_ref_price
+    gap_pct = gap / prev_book_price
+    if gap <= 0 or gap_pct < 0.015 or gap_pct > 0.25:
+        return None
+
+    if live_price is not None and live_price > 0:
+        calc_chg = ((live_price / ex_ref_price) - 1.0) * 100.0
+        if abs(calc_chg) > 20.0:
+            return None
+        if chg_pct is not None and abs(calc_chg - float(chg_pct)) > 1.2:
+            return None
+
+    div_per_share = round(gap, 4)
+    cash_div = round(div_per_share * shares, 2)
+    if cash_div <= 0:
+        return None
+
+    portfolio["cash"] = round(float(portfolio.get("cash") or 0.0) + cash_div, 2)
+    portfolio["realized_pnl"] = round(float(portfolio.get("realized_pnl") or 0.0) + cash_div, 2)
+    pos["avg_cost"] = round(max(0.01, float(pos.get("avg_cost") or ex_ref_price) - div_per_share), 4)
+    pos["peak_price"] = round(max(0.01, float(pos.get("peak_price") or ex_ref_price) - div_per_share), 3)
+    pos["last_ex_div_date"] = today_str
+
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    trade = {
+        "time": now,
+        "side": "DIVIDEND",
+        "code": code,
+        "name": pos.get("name", code),
+        "market": pos.get("market", portfolio.get("market", "A股")),
+        "price": round(div_per_share, 4),
+        "shares": shares,
+        "amount": cash_div,
+        "fee": 0.0,
+        "realized_pnl": cash_div,
+        "reason": f"除权派息自动入账(每股{div_per_share:.3f}，同步下调成本/最高价防误止损)",
+    }
+    portfolio.setdefault("trades", []).append(trade)
+    return trade
+
+
 def refresh_portfolio_prices(
     portfolio: Dict[str, Any],
     quote_rows: List[Dict[str, Any]],
@@ -669,7 +743,7 @@ def build_purchase_plan(
             # 1 手门槛超过单票最大允许资金，真实账户买不起 1 手，自动顺延
             if min_one_lot > max_single_budget:
                 continue
-            ind = c.get("industry") or "-"
+            ind = normalize_industry_group(c.get("industry") or "-")
             if ind != "-" and ind_counter.get(ind, 0) >= 2:
                 continue
             selected.append(dict(c))

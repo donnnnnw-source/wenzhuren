@@ -110,7 +110,7 @@ DEFAULT_WATCHLIST: List[Dict[str, str]] = [
     {"code": "PG", "name": "宝洁", "market": "美股", "industry": "必需消费", "em_secid": "106.PG"},
     {"code": "KO", "name": "可口可乐", "market": "美股", "industry": "必需消费", "em_secid": "106.KO"},
     {"code": "LLY", "name": "礼来", "market": "美股", "industry": "医疗保健", "em_secid": "106.LLY"},
-    {"code": "WMT", "name": "沃尔玛", "market": "美股", "industry": "日常消费品", "em_secid": "106.WMT"},
+    {"code": "WMT", "name": "沃尔玛", "market": "美股", "industry": "日常消费品", "em_secid": "105.WMT"},
     {"code": "COST", "name": "好市多", "market": "美股", "industry": "日常消费品", "em_secid": "105.COST"},
     {"code": "HD", "name": "家得宝", "market": "美股", "industry": "非日常生活消费品", "em_secid": "106.HD"},
     {"code": "V", "name": "威萨", "market": "美股", "industry": "金融", "em_secid": "106.V"},
@@ -132,10 +132,14 @@ BENCHMARK_CONFIG: Dict[str, Dict[str, str]] = {
 # 2. 代码转换与 HTTP 请求封装
 # =========================
 def to_eastmoney_secids(code: str, market: str, explicit_secid: str = "") -> List[str]:
-    """将统一代码转为东方财富 secid 候选列表（美股同时尝试纳斯达克 105 与纽交所 106）"""
-    if explicit_secid:
-        return [explicit_secid]
+    """将统一代码转为东方财富 secid 候选列表（美股始终附带另一交易所作转板/前缀兜底）"""
     c = normalize_code(code)
+    if explicit_secid:
+        if market == "美股" and "." in explicit_secid:
+            prefix, sym = explicit_secid.split(".", 1)
+            alt_prefix = "105" if prefix == "106" else "106"
+            return [explicit_secid, f"{alt_prefix}.{sym}"]
+        return [explicit_secid]
     if market == "港股" or c.endswith(".HK"):
         num = c.replace(".HK", "").lstrip("HK").zfill(5)
         return [f"116.{num}"]
@@ -266,7 +270,7 @@ def fetch_em_batch_quotes(items: List[Dict[str, str]], timeout: float = 12.0) ->
             secid_to_item[sid] = it
             all_secids.append(sid)
 
-    fields = "f2,f6,f9,f12,f14,f20,f23,f37,f57,f100,f115,f133"
+    fields = "f2,f3,f6,f9,f12,f14,f18,f20,f23,f37,f57,f100,f115,f133"
     quote_map: Dict[str, Dict[str, Any]] = {}
 
     def clean(d: Dict[str, Any], k: str) -> Optional[float]:
@@ -305,24 +309,43 @@ def fetch_em_batch_quotes(items: List[Dict[str, str]], timeout: float = 12.0) ->
             mkt_cap_raw = clean(d, "f20")
             turnover_raw = clean(d, "f6")
             price = clean(d, "f2")
-            if price is None and (mkt_cap_raw is None or mkt_cap_raw <= 0):
+            if (price is None or price <= 0) and (mkt_cap_raw is None or mkt_cap_raw <= 0):
                 continue
 
             pe_ttm = clean(d, "f115")
-            if pe_ttm is None or pe_ttm == 0:
+            if pe_ttm is None or abs(pe_ttm) < 1e-9:
                 pe_ttm = clean(d, "f9")
-            quote_map[matched_item["code"]] = {
+            if pe_ttm is not None and abs(pe_ttm) < 1e-9:
+                pe_ttm = None
+
+            pb_val = clean(d, "f23")
+            if pb_val is not None and abs(pb_val) < 1e-9:
+                pb_val = None
+
+            prev_close = clean(d, "f18")
+            chg_pct = clean(d, "f3")
+            roe_val = clean(d, "f37")
+            div_val = clean(d, "f133")
+            debt_raw = clean(d, "f57")
+
+            candidate_q = {
                 "name": str(d.get("f14") or "").strip(),
                 "industry": str(d.get("f100") or "").strip(),
                 "price": round(price, 3) if price is not None and price > 0 else None,
+                "prev_close": round(prev_close, 3) if prev_close is not None and prev_close > 0 else None,
+                "chg_pct": round(chg_pct, 2) if chg_pct is not None else None,
                 "mkt_cap_yi": round(mkt_cap_raw / 1e8, 2) if mkt_cap_raw is not None and mkt_cap_raw > 0 else 0.0,
                 "turnover_wan": round(turnover_raw / 1e4, 2) if turnover_raw is not None and turnover_raw > 0 else 0.0,
                 "pe": round(pe_ttm, 2) if pe_ttm is not None else None,
-                "pb": round(clean(d, "f23"), 2) if clean(d, "f23") is not None else None,
-                "div_yield": round(max(0.0, clean(d, "f133") or 0.0), 2),
-                "roe": round(clean(d, "f37") or 0.0, 2),
-                "debt": normalize_debt_ratio(clean(d, "f57"), mkt),
+                "pb": round(pb_val, 2) if pb_val is not None else None,
+                "div_yield": round(max(0.0, div_val), 2) if div_val is not None else None,
+                "roe": round(roe_val, 2) if roe_val is not None else None,
+                "debt": normalize_debt_ratio(debt_raw, mkt) if debt_raw is not None else None,
             }
+            existing = quote_map.get(matched_item["code"])
+            if existing and existing.get("price") and (not candidate_q.get("price") or (existing.get("pe") is not None and candidate_q.get("pe") is None)):
+                continue
+            quote_map[matched_item["code"]] = candidate_q
     return quote_map
 
 
@@ -352,10 +375,18 @@ def fetch_em_quote(secid: str, market: str = "A股", timeout: float = 10.0) -> O
     decimals = int(clean("f59") or 2)
     scale = 10 ** decimals
     price_raw = clean("f43")
-    pe_raw = clean("f164") or clean("f162")
+    pe_raw = clean("f164")
+    if pe_raw is None or abs(pe_raw) < 1e-9:
+        pe_raw = clean("f162")
+    if pe_raw is not None and abs(pe_raw) < 1e-9:
+        pe_raw = None
     pb_raw = clean("f167")
+    if pb_raw is not None and abs(pb_raw) < 1e-9:
+        pb_raw = None
     mkt_cap_raw = clean("f116")
     turnover_raw = clean("f48")
+    roe_raw = clean("f173")
+    debt_raw = clean("f188")
 
     return {
         "name": str(d.get("f58") or "").strip(),
@@ -365,9 +396,9 @@ def fetch_em_quote(secid: str, market: str = "A股", timeout: float = 10.0) -> O
         "turnover_wan": round(turnover_raw / 1e4, 2) if turnover_raw is not None and turnover_raw > 0 else 0.0,
         "pe": round(pe_raw / 100.0, 2) if pe_raw is not None else None,
         "pb": round(pb_raw / 100.0, 2) if pb_raw is not None else None,
-        "div_yield": 0.0,
-        "roe": round(clean("f173") or 0.0, 2),
-        "debt": normalize_debt_ratio(clean("f188"), market),
+        "div_yield": None,
+        "roe": round(roe_raw, 2) if roe_raw is not None else None,
+        "debt": normalize_debt_ratio(debt_raw, market) if debt_raw is not None else None,
     }
 
 
@@ -431,9 +462,16 @@ def compute_price_factors(
 
 
 def evaluate_market_objective_difficulty(daily_bars: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """根据指数近 200 日收盘价计算滑块1（波动率）与滑块2（趋势均线）的客观参考打分 (0~20)"""
+    """根据指数近 200 日收盘价计算滑块1（波动率）、滑块2（趋势均线）与客观基础操作难度 (30~88)"""
     if len(daily_bars) < 30:
-        return {"vol_20d_pct": None, "slider1_vol_score": 10, "slider2_trend_score": 10, "above_ma60": None, "above_ma200": None}
+        return {
+            "vol_20d_pct": None,
+            "slider1_vol_score": 10,
+            "slider2_trend_score": 10,
+            "objective_difficulty": 60.0,
+            "above_ma60": None,
+            "above_ma200": None,
+        }
 
     closes = [b["close"] for b in sorted(daily_bars, key=lambda x: x["date"])]
     rets_20 = [(closes[i] / closes[i - 1]) - 1.0 for i in range(max(1, len(closes) - 20), len(closes)) if closes[i - 1] > 0]
@@ -457,6 +495,9 @@ def evaluate_market_objective_difficulty(daily_bars: List[Dict[str, Any]]) -> Di
     else:
         s2 = 18
 
+    # 综合波动与双均线趋势映射客观基础操作难度（范围 30~88：顺风低波~40、震荡~58、破位高波>=76触发避险）
+    obj_diff = round(max(30.0, min(88.0, 30.0 + (s1 + s2) * 1.45)), 1)
+
     return {
         "last_close": round(last_c, 2),
         "ma60": round(ma60, 2),
@@ -466,6 +507,7 @@ def evaluate_market_objective_difficulty(daily_bars: List[Dict[str, Any]]) -> Di
         "above_ma200": above_ma200,
         "slider1_vol_score": s1,
         "slider2_trend_score": s2,
+        "objective_difficulty": obj_diff,
     }
 
 
@@ -516,17 +558,27 @@ def fetch_one_stock(
     market = item["market"]
     secids = to_eastmoney_secids(code, market, item.get("em_secid", ""))
 
-    quote = (batch_quotes or {}).get(code)
+    quote = dict((batch_quotes or {}).get(code) or {})
     used_secid = secids[0]
-    if not quote:
+    # 若批量快照缺失，或缺失关键估值/市值字段，自动通过单股快照逐交易所补抓（严禁编造假默认值）
+    if (not quote) or (not quote.get("price")) or (quote.get("pe") is None) or (quote.get("mkt_cap_yi", 0.0) <= 0):
         for sid in secids:
             q = fetch_em_quote(sid, market=market, timeout=timeout)
             if q and (q.get("price") or q.get("mkt_cap_yi")):
-                quote = q
                 used_secid = sid
-                break
+                for k, v in q.items():
+                    if v is not None and (quote.get(k) is None or quote.get(k) == "" or (k == "mkt_cap_yi" and quote.get(k, 0.0) <= 0)):
+                        quote[k] = v
+                if quote.get("price") and quote.get("pe") is not None and quote.get("mkt_cap_yi", 0.0) > 0:
+                    break
 
-    bars = fetch_em_klines(used_secid, klt=103, limit=36, timeout=timeout)
+    bars: List[Dict[str, Any]] = []
+    for sid in [used_secid] + [s for s in secids if s != used_secid]:
+        b = fetch_em_klines(sid, klt=103, limit=36, timeout=timeout)
+        if len(b) > len(bars):
+            bars = b
+        if len(bars) >= 12:
+            break
     if len(bars) < 12:
         yf_bars = fetch_yahoo_monthly_bars(to_yahoo_symbol(code, market), timeout=timeout)
         if len(yf_bars) > len(bars):
@@ -536,8 +588,14 @@ def fetch_one_stock(
         return None
 
     pf = compute_price_factors(bars, bench_map.get(market, {}))
-    quote = quote or {}
     turnover_wan = pf["avg_daily_turnover_wan"] or quote.get("turnover_wan") or 0.0
+
+    pe_val = quote.get("pe")
+    pb_val = quote.get("pb")
+    roe_val = quote.get("roe")
+    # 东财美股个别标的（如 XOM）f115/f9 返回 0 缺失但 PB 与 ROE 有效：用财务恒等式 PE = PB / (ROE/100) 客观推算
+    if pe_val is None and pb_val is not None and pb_val > 0 and roe_val is not None and roe_val > 1.0:
+        pe_val = round(pb_val / (roe_val / 100.0), 2)
 
     return {
         "股票代码": code,
@@ -545,13 +603,13 @@ def fetch_one_stock(
         "市场": market,
         "行业": quote.get("industry") or item["industry"] or "-",
         "最新价": quote.get("price") or (round(bars[-1]["close"], 3) if bars else ""),
-        "总市值_亿": quote.get("mkt_cap_yi", 0.0),
-        "日均成交额_万": round(turnover_wan, 2),
-        "PE_TTM": quote.get("pe") if quote.get("pe") is not None else "",
-        "PB": quote.get("pb") if quote.get("pb") is not None else "",
-        "股息回购率_%": quote.get("div_yield", 0.0),
-        "ROE_%": quote.get("roe", 0.0),
-        "资产负债率_%": quote.get("debt", 50.0),
+        "总市值_亿": quote.get("mkt_cap_yi") if quote.get("mkt_cap_yi") else "",
+        "日均成交额_万": round(turnover_wan, 2) if turnover_wan > 0 else "",
+        "PE_TTM": pe_val if pe_val is not None else "",
+        "PB": pb_val if pb_val is not None else "",
+        "股息回购率_%": quote.get("div_yield") if quote.get("div_yield") is not None else 0.0,
+        "ROE_%": roe_val if roe_val is not None else "",
+        "资产负债率_%": quote.get("debt") if quote.get("debt") is not None else "",
         "残差动量得分": pf["res_mom"] if pf["res_mom"] is not None else "",
         "近6月涨幅_%": pf["ret_6m"],
         "近1月涨幅_%": pf["ret_1m"],
@@ -621,7 +679,12 @@ def generate_offline_demo_pool(watchlist: List[Dict[str, str]]) -> Tuple[List[Di
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "mode": "offline_demo",
         "benchmarks": {
-            mkt: {"name": BENCHMARK_CONFIG[mkt]["name"], "slider1_vol_score": 10, "slider2_trend_score": 8}
+            mkt: {
+                "name": BENCHMARK_CONFIG[mkt]["name"],
+                "slider1_vol_score": 10,
+                "slider2_trend_score": 8,
+                "objective_difficulty": 56.1,
+            }
             for mkt in ["港股", "A股", "美股"]
         },
     }
@@ -634,11 +697,13 @@ def save_pool_csv(path: str, rows: List[Dict[str, Any]]) -> None:
         "PE_TTM", "PB", "股息回购率_%", "ROE_%", "资产负债率_%", "残差动量得分",
         "近6月涨幅_%", "近1月涨幅_%", "年化波动率_%",
     ]
-    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+    tmp_path = f"{path}.tmp.{os.getpid()}"
+    with open(tmp_path, "w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         for r in rows:
             writer.writerow({k: r.get(k, "") for k in fields})
+    os.replace(tmp_path, path)
 
 
 def main() -> int:
@@ -717,6 +782,15 @@ def main() -> int:
         )
         return 2
 
+    # 完整性保护：避免外网临时限流时用空估值半成品覆盖完好的旧股票池
+    valid_pe_cnt = sum(1 for r in results if r.get("PE_TTM") not in ("", None))
+    if len(results) < max(1, int(len(watchlist) * 0.7)) or valid_pe_cnt < max(1, int(len(results) * 0.5)):
+        print(
+            f"[拒绝覆盖] 数据完整性不足（成功 {len(results)}/{len(watchlist)} 只，有效PE {valid_pe_cnt}/{len(results)} 只），保留原有股票池文件。",
+            file=sys.stderr,
+        )
+        return 3
+
     # 按市场和代码稳定排序
     results.sort(key=lambda r: (r["市场"], r["股票代码"]))
     save_pool_csv(args.output, results)
@@ -729,8 +803,10 @@ def main() -> int:
         "failed_codes": failed,
         "benchmarks": bench_snapshot,
     }
-    with open(args.snapshot, "w", encoding="utf-8") as f:
+    tmp_snap = f"{args.snapshot}.tmp.{os.getpid()}"
+    with open(tmp_snap, "w", encoding="utf-8") as f:
         json.dump(snapshot_obj, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_snap, args.snapshot)
 
     print(f"\n[抓取完成] 成功 {len(results)} 只，失败 {len(failed)} 只。")
     print(f"  股票池 CSV: {os.path.abspath(args.output)}")
