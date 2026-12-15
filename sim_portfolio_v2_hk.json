@@ -4,7 +4,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-14 16:05",
+  "updated_at": "2026-12-15 16:05",
   "initial_capital": 200000.0,
   "cash": 50800.93,
   "realized_pnl": -1555.34,
@@ -26,10 +26,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 64.8,
-      "current_price": 65.9,
+      "current_price": 64.8,
       "peak_price": 68.0,
       "buy_date": "2026-12-01",
-      "pe": 7.85,
+      "pe": 7.72,
       "value_z": 0.357,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -41,10 +41,10 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 7.69,
-      "current_price": 7.48,
+      "current_price": 7.525,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 5.99,
+      "pe": 6.02,
       "value_z": 1.278,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -56,10 +56,10 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.2,
+      "current_price": 21.5,
       "peak_price": 21.72,
       "buy_date": "2026-12-01",
-      "pe": 6.21,
+      "pe": 6.3,
       "value_z": 1.298,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -71,10 +71,10 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 79.1,
-      "current_price": 78.65,
+      "current_price": 78.05,
       "peak_price": 80.2,
       "buy_date": "2026-12-01",
-      "pe": 18.33,
+      "pe": 18.19,
       "value_z": -0.543,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -86,10 +86,10 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 77.85,
-      "peak_price": 78.3,
+      "current_price": 78.2,
+      "peak_price": 78.4,
       "buy_date": "2026-12-01",
-      "pe": 11.33,
+      "pe": 11.38,
       "value_z": 0.615,
       "ret_1m": 0.0,
       "ret_6m": 0.0
@@ -243,6 +243,11 @@
       "date": "2026-12-14",
       "equity": 198160.93,
       "return_pct": -0.92
+    },
+    {
+      "date": "2026-12-15",
+      "equity": 197875.93,
+      "return_pct": -1.06
     }
   ],
   "_pending_signals": {}
