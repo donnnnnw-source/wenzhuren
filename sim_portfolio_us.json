@@ -3,11 +3,11 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-15 05:05",
+  "updated_at": "2026-12-16 05:05",
   "initial_capital": 200000.0,
-  "cash": 40007.53,
-  "realized_pnl": 0.0,
-  "total_fees": 239.63,
+  "cash": 53471.54,
+  "realized_pnl": -132.79,
+  "total_fees": 258.36,
   "config": {
     "tp1_pct": 15.0,
     "tp2_pct": 25.0,
@@ -17,35 +17,22 @@
     "fee_rate": 0.0015
   },
   "positions": {
-    "CVX": {
-      "code": "CVX",
-      "name": "雪佛龙",
-      "market": "美股",
-      "industry": "能源",
-      "shares": 64,
-      "avg_cost": 212.45,
-      "current_price": 198.4,
-      "peak_price": 217.81,
-      "buy_date": "2026-12-01",
-      "pe": 14.46,
-      "value_z": 1.397,
-      "ret_1m": 0.0,
-      "ret_6m": 0.0
-    },
     "JPM": {
       "code": "JPM",
       "name": "摩根大通",
       "market": "美股",
       "industry": "金融",
       "shares": 68,
-      "avg_cost": 322.96,
-      "current_price": 302.915,
-      "peak_price": 329.86,
+      "avg_cost": 314.135,
+      "current_price": 290.49,
+      "peak_price": 321.035,
       "buy_date": "2026-12-01",
-      "pe": 12.19,
+      "pe": 11.69,
       "value_z": 1.187,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_ex_div_date": "2026-12-15",
+      "last_quote_date": "2026-12-15"
     },
     "KO": {
       "code": "KO",
@@ -54,13 +41,14 @@
       "industry": "日常消费品",
       "shares": 257,
       "avg_cost": 97.4,
-      "current_price": 94.17,
+      "current_price": 93.36,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 27.69,
+      "pe": 27.45,
       "value_z": -0.2,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-15"
     },
     "UNH": {
       "code": "UNH",
@@ -69,13 +57,14 @@
       "industry": "医疗保健",
       "shares": 23,
       "avg_cost": 351.41,
-      "current_price": 341.66,
+      "current_price": 337.735,
       "peak_price": 363.926,
       "buy_date": "2026-12-01",
-      "pe": 19.27,
+      "pe": 19.05,
       "value_z": 0.611,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-15"
     },
     "BRK.B": {
       "code": "BRK.B",
@@ -84,13 +73,14 @@
       "industry": "金融",
       "shares": 43,
       "avg_cost": 580.79,
-      "current_price": 560.75,
+      "current_price": 554.33,
       "peak_price": 587.03,
       "buy_date": "2026-12-01",
-      "pe": 15.45,
+      "pe": 15.28,
       "value_z": 0.52,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-15"
     },
     "PG": {
       "code": "PG",
@@ -99,13 +89,14 @@
       "industry": "日常消费品",
       "shares": 125,
       "avg_cost": 172.86,
-      "current_price": 173.077,
+      "current_price": 171.88,
       "peak_price": 177.83,
       "buy_date": "2026-12-01",
-      "pe": 25.03,
+      "pe": 24.86,
       "value_z": 0.094,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-15"
     },
     "AAPL": {
       "code": "AAPL",
@@ -113,14 +104,16 @@
       "market": "美股",
       "industry": "信息技术",
       "shares": 68,
-      "avg_cost": 350.56,
-      "current_price": 338.45,
-      "peak_price": 354.49,
+      "avg_cost": 344.78,
+      "current_price": 327.67,
+      "peak_price": 348.71,
       "buy_date": "2026-12-01",
-      "pe": 37.21,
+      "pe": 36.03,
       "value_z": -1.076,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_ex_div_date": "2026-12-15",
+      "last_quote_date": "2026-12-15"
     },
     "JNJ": {
       "code": "JNJ",
@@ -129,13 +122,14 @@
       "industry": "医疗保健",
       "shares": 76,
       "avg_cost": 271.855,
-      "current_price": 258.51,
+      "current_price": 255.71,
       "peak_price": 272.24,
       "buy_date": "2026-12-01",
-      "pe": 38.67,
+      "pe": 38.25,
       "value_z": -0.455,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-15"
     }
   },
   "trades": [
@@ -242,6 +236,45 @@
       "fee": 30.99,
       "realized_pnl": 0.0,
       "reason": "自主择时建仓(顺风直买)"
+    },
+    {
+      "time": "2026-12-15 22:30",
+      "side": "DIVIDEND",
+      "code": "JPM",
+      "name": "摩根大通",
+      "market": "美股",
+      "price": 8.825,
+      "shares": 68,
+      "amount": 600.1,
+      "fee": 0.0,
+      "realized_pnl": 600.1,
+      "reason": "除权派息自动入账(每股8.825，同步下调成本/最高价防误止损)"
+    },
+    {
+      "time": "2026-12-15 22:30",
+      "side": "DIVIDEND",
+      "code": "AAPL",
+      "name": "苹果",
+      "market": "美股",
+      "price": 5.78,
+      "shares": 68,
+      "amount": 393.04,
+      "fee": 0.0,
+      "realized_pnl": 393.04,
+      "reason": "除权派息自动入账(每股5.780，同步下调成本/最高价防误止损)"
+    },
+    {
+      "time": "2026-12-15 22:32",
+      "side": "SELL",
+      "code": "CVX",
+      "name": "雪佛龙",
+      "market": "美股",
+      "price": 195.15,
+      "shares": 64,
+      "amount": 12489.6,
+      "fee": 18.73,
+      "realized_pnl": -1125.93,
+      "reason": "自主风控·硬止损清仓(连续确认)"
     }
   ],
   "equity_curve": [
@@ -294,6 +327,11 @@
       "date": "2026-12-14",
       "equity": 193771.45,
       "return_pct": -3.11
+    },
+    {
+      "date": "2026-12-15",
+      "equity": 192023.0,
+      "return_pct": -3.99
     }
   ],
   "_pending_signals": {}
