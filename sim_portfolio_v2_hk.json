@@ -4,7 +4,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-15 16:05",
+  "updated_at": "2026-12-16 16:05",
   "initial_capital": 200000.0,
   "cash": 50800.93,
   "realized_pnl": -1555.34,
@@ -26,13 +26,14 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 64.8,
-      "current_price": 64.8,
+      "current_price": 64.25,
       "peak_price": 68.0,
       "buy_date": "2026-12-01",
-      "pe": 7.72,
+      "pe": 7.65,
       "value_z": 0.357,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-16"
     },
     "01398.HK": {
       "code": "01398.HK",
@@ -41,13 +42,14 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 7.69,
-      "current_price": 7.525,
+      "current_price": 7.6,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.02,
+      "pe": 6.08,
       "value_z": 1.278,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-16"
     },
     "00883.HK": {
       "code": "00883.HK",
@@ -56,13 +58,14 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.5,
+      "current_price": 21.26,
       "peak_price": 21.72,
       "buy_date": "2026-12-01",
-      "pe": 6.3,
+      "pe": 6.23,
       "value_z": 1.298,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-16"
     },
     "00002.HK": {
       "code": "00002.HK",
@@ -71,13 +74,14 @@
       "industry": "公用事业",
       "shares": 500,
       "avg_cost": 79.1,
-      "current_price": 78.05,
+      "current_price": 77.45,
       "peak_price": 80.2,
       "buy_date": "2026-12-01",
-      "pe": 18.19,
+      "pe": 18.05,
       "value_z": -0.543,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-16"
     },
     "00941.HK": {
       "code": "00941.HK",
@@ -86,13 +90,14 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 78.2,
+      "current_price": 77.6,
       "peak_price": 78.4,
       "buy_date": "2026-12-01",
-      "pe": 11.38,
+      "pe": 11.29,
       "value_z": 0.615,
       "ret_1m": 0.0,
-      "ret_6m": 0.0
+      "ret_6m": 0.0,
+      "last_quote_date": "2026-12-16"
     }
   },
   "trades": [
@@ -248,6 +253,11 @@
       "date": "2026-12-15",
       "equity": 197875.93,
       "return_pct": -1.06
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 196910.93,
+      "return_pct": -1.54
     }
   ],
   "_pending_signals": {}
