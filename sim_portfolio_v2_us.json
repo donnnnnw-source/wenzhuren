@@ -4,11 +4,11 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-16 05:05",
+  "updated_at": "2026-12-17 05:05",
   "initial_capital": 200000.0,
-  "cash": 41551.72,
-  "realized_pnl": -1248.98,
-  "total_fees": 298.98,
+  "cash": 51406.73,
+  "realized_pnl": -4258.29,
+  "total_fees": 382.08,
   "config": {
     "tp_mode": "trailing_only",
     "tp1_pct": 999.0,
@@ -26,14 +26,14 @@
       "industry": "日常消费品",
       "shares": 410,
       "avg_cost": 97.4,
-      "current_price": 93.36,
+      "current_price": 93.11,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 27.45,
+      "pe": 27.38,
       "value_z": -0.066,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "UNH": {
       "code": "UNH",
@@ -42,14 +42,14 @@
       "industry": "医疗保健",
       "shares": 46,
       "avg_cost": 351.41,
-      "current_price": 337.735,
+      "current_price": 338.82,
       "peak_price": 363.905,
       "buy_date": "2026-12-01",
-      "pe": 19.05,
+      "pe": 19.11,
       "value_z": 0.739,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "MRK": {
       "code": "MRK",
@@ -58,14 +58,14 @@
       "industry": "医疗保健",
       "shares": 226,
       "avg_cost": 141.32,
-      "current_price": 135.965,
+      "current_price": 134.17,
       "peak_price": 145.71,
       "buy_date": "2026-12-01",
-      "pe": 136.64,
+      "pe": 134.84,
       "value_z": -0.518,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "MA": {
       "code": "MA",
@@ -74,31 +74,30 @@
       "industry": "工业",
       "shares": 49,
       "avg_cost": 666.96,
-      "current_price": 640.155,
+      "current_price": 642.28,
       "peak_price": 678.765,
       "buy_date": "2026-12-01",
-      "pe": 32.89,
+      "pe": 33.0,
       "value_z": -0.832,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
-    "AAPL": {
-      "code": "AAPL",
-      "name": "苹果",
+    "CVX": {
+      "code": "CVX",
+      "name": "雪佛龙",
       "market": "美股",
-      "industry": "信息技术",
-      "shares": 101,
-      "avg_cost": 352.76,
-      "current_price": 327.67,
-      "peak_price": 352.76,
-      "buy_date": "2026-12-01",
-      "pe": 36.03,
-      "value_z": -0.974,
+      "industry": "能源",
+      "shares": 118,
+      "avg_cost": 192.63,
+      "current_price": 192.61,
+      "peak_price": 192.735,
+      "buy_date": "2026-12-17",
+      "last_quote_date": "2026-12-16",
+      "pe": 14.03,
+      "value_z": 1.704,
       "ret_1m": 0.0,
-      "ret_6m": 0.0,
-      "last_ex_div_date": "2026-12-15",
-      "last_quote_date": "2026-12-15"
+      "ret_6m": 0.0
     }
   },
   "trades": [
@@ -205,6 +204,32 @@
       "fee": 30.44,
       "realized_pnl": -1832.76,
       "reason": "自主风控·硬止损清仓(连续确认)"
+    },
+    {
+      "time": "2026-12-16 22:36",
+      "side": "SELL",
+      "code": "AAPL",
+      "name": "苹果",
+      "market": "美股",
+      "price": 323.45,
+      "shares": 101,
+      "amount": 32668.45,
+      "fee": 49.0,
+      "realized_pnl": -3009.31,
+      "reason": "自主风控·硬止损清仓(连续确认)"
+    },
+    {
+      "time": "2026-12-17 04:41",
+      "side": "BUY",
+      "code": "CVX",
+      "name": "雪佛龙",
+      "market": "美股",
+      "price": 192.63,
+      "shares": 118,
+      "amount": 22730.34,
+      "fee": 34.1,
+      "realized_pnl": 0.0,
+      "reason": "自主尾盘冷静补位(分批低吸)"
     }
   ],
   "equity_curve": [
@@ -262,6 +287,21 @@
       "date": "2026-12-15",
       "equity": 190555.48,
       "return_pct": -4.72
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 189755.16,
+      "return_pct": -5.12
+    },
+    {
+      "date": "2026-12-17",
+      "equity": 189747.92,
+      "return_pct": -5.13
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 189689.67,
+      "return_pct": -5.16
     }
   ],
   "_pending_signals": {}

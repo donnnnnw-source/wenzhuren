@@ -3,11 +3,11 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-16 05:05",
+  "updated_at": "2026-12-17 05:05",
   "initial_capital": 200000.0,
-  "cash": 53471.54,
-  "realized_pnl": -132.79,
-  "total_fees": 258.36,
+  "cash": 73053.32,
+  "realized_pnl": -1912.19,
+  "total_fees": 287.78,
   "config": {
     "tp1_pct": 15.0,
     "tp2_pct": 25.0,
@@ -17,23 +17,6 @@
     "fee_rate": 0.0015
   },
   "positions": {
-    "JPM": {
-      "code": "JPM",
-      "name": "摩根大通",
-      "market": "美股",
-      "industry": "金融",
-      "shares": 68,
-      "avg_cost": 314.135,
-      "current_price": 290.49,
-      "peak_price": 321.035,
-      "buy_date": "2026-12-01",
-      "pe": 11.69,
-      "value_z": 1.187,
-      "ret_1m": 0.0,
-      "ret_6m": 0.0,
-      "last_ex_div_date": "2026-12-15",
-      "last_quote_date": "2026-12-15"
-    },
     "KO": {
       "code": "KO",
       "name": "可口可乐",
@@ -41,14 +24,14 @@
       "industry": "日常消费品",
       "shares": 257,
       "avg_cost": 97.4,
-      "current_price": 93.36,
+      "current_price": 93.11,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 27.45,
+      "pe": 27.38,
       "value_z": -0.2,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "UNH": {
       "code": "UNH",
@@ -57,14 +40,14 @@
       "industry": "医疗保健",
       "shares": 23,
       "avg_cost": 351.41,
-      "current_price": 337.735,
+      "current_price": 338.82,
       "peak_price": 363.926,
       "buy_date": "2026-12-01",
-      "pe": 19.05,
+      "pe": 19.11,
       "value_z": 0.611,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "BRK.B": {
       "code": "BRK.B",
@@ -73,14 +56,14 @@
       "industry": "金融",
       "shares": 43,
       "avg_cost": 580.79,
-      "current_price": 554.33,
+      "current_price": 557.75,
       "peak_price": 587.03,
       "buy_date": "2026-12-01",
-      "pe": 15.28,
+      "pe": 15.37,
       "value_z": 0.52,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "PG": {
       "code": "PG",
@@ -89,14 +72,14 @@
       "industry": "日常消费品",
       "shares": 125,
       "avg_cost": 172.86,
-      "current_price": 171.88,
+      "current_price": 172.77,
       "peak_price": 177.83,
       "buy_date": "2026-12-01",
-      "pe": 24.86,
+      "pe": 24.99,
       "value_z": 0.094,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "AAPL": {
       "code": "AAPL",
@@ -105,15 +88,15 @@
       "industry": "信息技术",
       "shares": 68,
       "avg_cost": 344.78,
-      "current_price": 327.67,
+      "current_price": 326.47,
       "peak_price": 348.71,
       "buy_date": "2026-12-01",
-      "pe": 36.03,
+      "pe": 35.89,
       "value_z": -1.076,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
       "last_ex_div_date": "2026-12-15",
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     },
     "JNJ": {
       "code": "JNJ",
@@ -122,14 +105,14 @@
       "industry": "医疗保健",
       "shares": 76,
       "avg_cost": 271.855,
-      "current_price": 255.71,
+      "current_price": 253.41,
       "peak_price": 272.24,
       "buy_date": "2026-12-01",
-      "pe": 38.25,
+      "pe": 37.9,
       "value_z": -0.455,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-15"
+      "last_quote_date": "2026-12-16"
     }
   },
   "trades": [
@@ -275,6 +258,19 @@
       "fee": 18.73,
       "realized_pnl": -1125.93,
       "reason": "自主风控·硬止损清仓(连续确认)"
+    },
+    {
+      "time": "2026-12-16 22:33",
+      "side": "SELL",
+      "code": "JPM",
+      "name": "摩根大通",
+      "market": "美股",
+      "price": 288.4,
+      "shares": 68,
+      "amount": 19611.2,
+      "fee": 29.42,
+      "realized_pnl": -1779.4,
+      "reason": "自主风控·硬止损清仓(连续确认)"
     }
   ],
   "equity_curve": [
@@ -332,6 +328,11 @@
       "date": "2026-12-15",
       "equity": 192023.0,
       "return_pct": -3.99
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 191814.07,
+      "return_pct": -4.09
     }
   ],
   "_pending_signals": {}
