@@ -4,11 +4,11 @@
   "currency": "CNY",
   "currency_symbol": "¥",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-16 15:06",
+  "updated_at": "2026-12-17 15:05",
   "initial_capital": 200000.0,
-  "cash": 42139.56,
-  "realized_pnl": 0.0,
-  "total_fees": 236.44,
+  "cash": 59064.13,
+  "realized_pnl": -1690.43,
+  "total_fees": 261.87,
   "config": {
     "tp_mode": "trailing_only",
     "tp1_pct": 999.0,
@@ -33,7 +33,7 @@
       "value_z": 2.045,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "000651.SZ": {
       "code": "000651.SZ",
@@ -42,30 +42,14 @@
       "industry": "白色家电",
       "shares": 600,
       "avg_cost": 40.26,
-      "current_price": 39.62,
+      "current_price": 39.23,
       "peak_price": 41.16,
       "buy_date": "2026-12-01",
-      "pe": 8.94,
+      "pe": 8.86,
       "value_z": 1.172,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
-    },
-    "601939.SH": {
-      "code": "601939.SH",
-      "name": "建设银行",
-      "market": "A股",
-      "industry": "银行Ⅱ",
-      "shares": 1500,
-      "avg_cost": 12.41,
-      "current_price": 11.51,
-      "peak_price": 12.49,
-      "buy_date": "2026-12-01",
-      "pe": 8.46,
-      "value_z": 0.404,
-      "ret_1m": 0.0,
-      "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "601166.SH": {
       "code": "601166.SH",
@@ -74,14 +58,14 @@
       "industry": "银行Ⅱ",
       "shares": 800,
       "avg_cost": 20.13,
-      "current_price": 19.2,
+      "current_price": 19.14,
       "peak_price": 20.13,
       "buy_date": "2026-12-01",
-      "pe": 5.41,
+      "pe": 5.4,
       "value_z": 1.229,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "000333.SZ": {
       "code": "000333.SZ",
@@ -90,14 +74,14 @@
       "industry": "白色家电",
       "shares": 100,
       "avg_cost": 92.58,
-      "current_price": 92.67,
+      "current_price": 92.52,
       "peak_price": 96.31,
       "buy_date": "2026-12-01",
-      "pe": 14.61,
+      "pe": 14.59,
       "value_z": -0.03,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "600887.SH": {
       "code": "600887.SH",
@@ -106,14 +90,14 @@
       "industry": "饮料乳品",
       "shares": 500,
       "avg_cost": 32.44,
-      "current_price": 33.86,
+      "current_price": 33.75,
       "peak_price": 35.21,
       "buy_date": "2026-12-01",
-      "pe": 21.54,
+      "pe": 21.47,
       "value_z": -0.356,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "002415.SZ": {
       "code": "002415.SZ",
@@ -122,14 +106,14 @@
       "industry": "计算机设备",
       "shares": 600,
       "avg_cost": 35.41,
-      "current_price": 36.04,
+      "current_price": 35.8,
       "peak_price": 36.23,
       "buy_date": "2026-12-10",
-      "pe": 18.57,
+      "pe": 18.45,
       "value_z": -0.418,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "300760.SZ": {
       "code": "300760.SZ",
@@ -138,14 +122,14 @@
       "industry": "医疗器械",
       "shares": 100,
       "avg_cost": 186.21,
-      "current_price": 184.32,
+      "current_price": 183.72,
       "peak_price": 189.46,
       "buy_date": "2026-12-10",
-      "pe": 28.82,
+      "pe": 28.73,
       "value_z": -0.97,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     },
     "601088.SH": {
       "code": "601088.SH",
@@ -154,14 +138,14 @@
       "industry": "煤炭开采",
       "shares": 300,
       "avg_cost": 48.89,
-      "current_price": 50.33,
+      "current_price": 49.78,
       "peak_price": 50.68,
       "buy_date": "2026-12-10",
-      "pe": 20.2,
+      "pe": 19.98,
       "value_z": -0.297,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-16"
+      "last_quote_date": "2026-12-17"
     }
   },
   "trades": [
@@ -281,6 +265,19 @@
       "fee": 22.0,
       "realized_pnl": 0.0,
       "reason": "自主择时建仓(顺风直买)"
+    },
+    {
+      "time": "2026-12-17 10:01",
+      "side": "SELL",
+      "code": "601939.SH",
+      "name": "建设银行",
+      "market": "A股",
+      "price": 11.3,
+      "shares": 1500,
+      "amount": 16950.0,
+      "fee": 25.43,
+      "realized_pnl": -1690.43,
+      "reason": "自主风控·硬止损清仓(连续确认)"
     }
   ],
   "equity_curve": [
@@ -343,6 +340,11 @@
       "date": "2026-12-16",
       "equity": 199527.56,
       "return_pct": -0.24
+    },
+    {
+      "date": "2026-12-17",
+      "equity": 198466.13,
+      "return_pct": -0.77
     }
   ],
   "_pending_signals": {}
