@@ -3,7 +3,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-18 16:11",
+  "updated_at": "2026-12-21 16:05",
   "initial_capital": 200000.0,
   "cash": 74177.83,
   "realized_pnl": -2401.91,
@@ -24,14 +24,14 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.6,
+      "current_price": 21.38,
       "peak_price": 21.86,
       "buy_date": "2026-12-01",
-      "pe": 6.33,
+      "pe": 6.26,
       "value_z": 1.266,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "01398.HK": {
       "code": "01398.HK",
@@ -40,14 +40,14 @@
       "industry": "银行",
       "shares": 3000,
       "avg_cost": 7.69,
-      "current_price": 7.66,
+      "current_price": 7.685,
       "peak_price": 7.86,
       "buy_date": "2026-12-01",
-      "pe": 6.13,
+      "pe": 6.15,
       "value_z": 1.317,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "00939.HK": {
       "code": "00939.HK",
@@ -63,7 +63,7 @@
       "value_z": 1.118,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "00941.HK": {
       "code": "00941.HK",
@@ -72,14 +72,14 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 77.8,
+      "current_price": 77.7,
       "peak_price": 78.5,
       "buy_date": "2026-12-01",
-      "pe": 11.32,
+      "pe": 11.31,
       "value_z": 0.56,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "01088.HK": {
       "code": "01088.HK",
@@ -88,14 +88,14 @@
       "industry": "煤炭",
       "shares": 500,
       "avg_cost": 39.44,
-      "current_price": 40.86,
+      "current_price": 40.82,
       "peak_price": 41.66,
       "buy_date": "2026-12-01",
-      "pe": 13.87,
+      "pe": 13.86,
       "value_z": 0.052,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     }
   },
   "trades": [
@@ -266,6 +266,11 @@
       "date": "2026-12-18",
       "equity": 198207.83,
       "return_pct": -0.9
+    },
+    {
+      "date": "2026-12-21",
+      "equity": 197992.83,
+      "return_pct": -1.0
     }
   ],
   "_pending_signals": {}
