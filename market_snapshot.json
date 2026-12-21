@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T06:26:06",
+  "generated_at": "2026-12-21T07:44:43",
   "mode": "live",
   "count": 75,
   "failed_count": 0,
@@ -7,42 +7,33 @@
   "benchmarks": {
     "港股": {
       "name": "恒生指数",
-      "monthly_points": 36,
-      "last_close": 21872.67,
-      "ma60": 23408.07,
-      "ma200": 24694.68,
-      "vol_20d_pct": 15.1,
-      "above_ma60": false,
-      "above_ma200": false,
-      "slider1_vol_score": 5,
-      "slider2_trend_score": 18,
-      "objective_difficulty": 63.4
+      "monthly_points": 0,
+      "vol_20d_pct": null,
+      "slider1_vol_score": 10,
+      "slider2_trend_score": 10,
+      "objective_difficulty": 60.0,
+      "above_ma60": null,
+      "above_ma200": null
     },
     "A股": {
       "name": "沪深300",
-      "monthly_points": 36,
-      "last_close": 3992.54,
-      "ma60": 4119.62,
-      "ma200": 4534.89,
-      "vol_20d_pct": 18.65,
-      "above_ma60": false,
-      "above_ma200": false,
-      "slider1_vol_score": 8,
-      "slider2_trend_score": 18,
-      "objective_difficulty": 67.7
+      "monthly_points": 0,
+      "vol_20d_pct": null,
+      "slider1_vol_score": 10,
+      "slider2_trend_score": 10,
+      "objective_difficulty": 60.0,
+      "above_ma60": null,
+      "above_ma200": null
     },
     "美股": {
       "name": "标普500",
-      "monthly_points": 36,
-      "last_close": 7196.6,
-      "ma60": 7494.21,
-      "ma200": 7377.06,
-      "vol_20d_pct": 30.59,
-      "above_ma60": false,
-      "above_ma200": false,
-      "slider1_vol_score": 17,
-      "slider2_trend_score": 18,
-      "objective_difficulty": 80.8
+      "monthly_points": 0,
+      "vol_20d_pct": null,
+      "slider1_vol_score": 10,
+      "slider2_trend_score": 10,
+      "objective_difficulty": 60.0,
+      "above_ma60": null,
+      "above_ma200": null
     }
   }
 }
