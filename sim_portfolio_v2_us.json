@@ -4,11 +4,11 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-19 05:06",
+  "updated_at": "2026-12-22 05:05",
   "initial_capital": 200000.0,
-  "cash": 51406.73,
+  "cash": 28353.34,
   "realized_pnl": -4258.29,
-  "total_fees": 382.08,
+  "total_fees": 416.61,
   "config": {
     "tp_mode": "trailing_only",
     "tp1_pct": 999.0,
@@ -26,14 +26,14 @@
       "industry": "日常消费品",
       "shares": 410,
       "avg_cost": 97.4,
-      "current_price": 93.161,
+      "current_price": 93.065,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 27.4,
+      "pe": 27.37,
       "value_z": -0.066,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "UNH": {
       "code": "UNH",
@@ -42,14 +42,14 @@
       "industry": "医疗保健",
       "shares": 46,
       "avg_cost": 351.41,
-      "current_price": 350.78,
+      "current_price": 347.71,
       "peak_price": 363.905,
       "buy_date": "2026-12-01",
-      "pe": 19.79,
+      "pe": 19.61,
       "value_z": 0.739,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "MRK": {
       "code": "MRK",
@@ -58,14 +58,14 @@
       "industry": "医疗保健",
       "shares": 226,
       "avg_cost": 141.32,
-      "current_price": 136.555,
+      "current_price": 136.3,
       "peak_price": 145.71,
       "buy_date": "2026-12-01",
-      "pe": 137.24,
+      "pe": 136.98,
       "value_z": -0.518,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "MA": {
       "code": "MA",
@@ -74,14 +74,14 @@
       "industry": "工业",
       "shares": 49,
       "avg_cost": 666.96,
-      "current_price": 656.37,
+      "current_price": 658.305,
       "peak_price": 678.765,
       "buy_date": "2026-12-01",
-      "pe": 33.72,
+      "pe": 33.82,
       "value_z": -0.832,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-18"
+      "last_quote_date": "2026-12-21"
     },
     "CVX": {
       "code": "CVX",
@@ -90,12 +90,28 @@
       "industry": "能源",
       "shares": 118,
       "avg_cost": 192.63,
-      "current_price": 198.955,
-      "peak_price": 198.98,
+      "current_price": 204.245,
+      "peak_price": 204.245,
       "buy_date": "2026-12-17",
-      "last_quote_date": "2026-12-18",
-      "pe": 14.5,
+      "last_quote_date": "2026-12-21",
+      "pe": 14.88,
       "value_z": 1.704,
+      "ret_1m": 0.0,
+      "ret_6m": 0.0
+    },
+    "NVDA": {
+      "code": "NVDA",
+      "name": "英伟达",
+      "market": "美股",
+      "industry": "信息技术",
+      "shares": 163,
+      "avg_cost": 141.22,
+      "current_price": 141.22,
+      "peak_price": 141.22,
+      "buy_date": "2026-12-22",
+      "last_quote_date": "2026-12-22",
+      "pe": 14.98,
+      "value_z": 0.116,
       "ret_1m": 0.0,
       "ret_6m": 0.0
     }
@@ -230,6 +246,19 @@
       "fee": 34.1,
       "realized_pnl": 0.0,
       "reason": "自主尾盘冷静补位(分批低吸)"
+    },
+    {
+      "time": "2026-12-22 04:40",
+      "side": "BUY",
+      "code": "NVDA",
+      "name": "英伟达",
+      "market": "美股",
+      "price": 141.22,
+      "shares": 163,
+      "amount": 23018.86,
+      "fee": 34.53,
+      "realized_pnl": 0.0,
+      "reason": "自主尾盘冷静补位(分批低吸)"
     }
   ],
   "equity_curve": [
@@ -312,6 +341,21 @@
       "date": "2026-12-18",
       "equity": 192238.87,
       "return_pct": -3.88
+    },
+    {
+      "date": "2026-12-21",
+      "equity": 192719.69,
+      "return_pct": -3.64
+    },
+    {
+      "date": "2026-12-22",
+      "equity": 192685.16,
+      "return_pct": -3.66
+    },
+    {
+      "date": "2026-12-21",
+      "equity": 192685.16,
+      "return_pct": -3.66
     }
   ],
   "_pending_signals": {}
