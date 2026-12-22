@@ -3,7 +3,7 @@
   "currency": "USD",
   "currency_symbol": "$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-22 05:11",
+  "updated_at": "2026-12-23 05:05",
   "initial_capital": 200000.0,
   "cash": 73053.32,
   "realized_pnl": -1912.19,
@@ -24,14 +24,14 @@
       "industry": "日常消费品",
       "shares": 257,
       "avg_cost": 97.4,
-      "current_price": 93.065,
+      "current_price": 93.19,
       "peak_price": 97.4,
       "buy_date": "2026-12-01",
-      "pe": 27.37,
+      "pe": 27.4,
       "value_z": -0.2,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "UNH": {
       "code": "UNH",
@@ -40,14 +40,14 @@
       "industry": "医疗保健",
       "shares": 23,
       "avg_cost": 351.41,
-      "current_price": 347.71,
+      "current_price": 345.299,
       "peak_price": 363.926,
       "buy_date": "2026-12-01",
-      "pe": 19.61,
+      "pe": 19.48,
       "value_z": 0.611,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "BRK.B": {
       "code": "BRK.B",
@@ -56,14 +56,14 @@
       "industry": "金融",
       "shares": 43,
       "avg_cost": 580.79,
-      "current_price": 576.898,
+      "current_price": 582.45,
       "peak_price": 587.03,
       "buy_date": "2026-12-01",
-      "pe": 15.9,
+      "pe": 16.05,
       "value_z": 0.52,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "PG": {
       "code": "PG",
@@ -72,14 +72,14 @@
       "industry": "日常消费品",
       "shares": 125,
       "avg_cost": 172.86,
-      "current_price": 173.665,
+      "current_price": 174.1,
       "peak_price": 177.83,
       "buy_date": "2026-12-01",
-      "pe": 25.11,
+      "pe": 25.18,
       "value_z": 0.094,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "AAPL": {
       "code": "AAPL",
@@ -88,15 +88,15 @@
       "industry": "信息技术",
       "shares": 68,
       "avg_cost": 344.78,
-      "current_price": 341.523,
+      "current_price": 341.94,
       "peak_price": 348.71,
       "buy_date": "2026-12-01",
-      "pe": 37.55,
+      "pe": 37.6,
       "value_z": -1.076,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
       "last_ex_div_date": "2026-12-15",
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "JNJ": {
       "code": "JNJ",
@@ -105,14 +105,14 @@
       "industry": "医疗保健",
       "shares": 76,
       "avg_cost": 271.855,
-      "current_price": 254.505,
+      "current_price": 254.32,
       "peak_price": 272.24,
       "buy_date": "2026-12-01",
-      "pe": 38.07,
+      "pe": 38.04,
       "value_z": -0.455,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     }
   },
   "trades": [
@@ -348,6 +348,11 @@
       "date": "2026-12-21",
       "equity": 194049.02,
       "return_pct": -2.98
+    },
+    {
+      "date": "2026-12-22",
+      "equity": 194333.12,
+      "return_pct": -2.83
     }
   ],
   "_pending_signals": {}
