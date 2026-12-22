@@ -1,6 +1,6 @@
 {
   "created_at": "2026-11-30 22:43",
-  "updated_at": "2026-12-21 15:11",
+  "updated_at": "2026-12-22 15:05",
   "initial_capital": 200000.0,
   "cash": 40100.51,
   "realized_pnl": 0.0,
@@ -21,14 +21,14 @@
       "industry": "银行Ⅱ",
       "shares": 500,
       "avg_cost": 41.99,
-      "current_price": 42.56,
+      "current_price": 42.93,
       "peak_price": 43.1,
       "buy_date": "2026-11-30",
-      "pe": 7.02,
+      "pe": 7.08,
       "value_z": 1.35,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "600941.SH": {
       "code": "600941.SH",
@@ -37,14 +37,14 @@
       "industry": "通信服务",
       "shares": 200,
       "avg_cost": 102.6,
-      "current_price": 103.88,
+      "current_price": 104.7,
       "peak_price": 106.55,
       "buy_date": "2026-11-30",
-      "pe": 17.63,
+      "pe": 17.76,
       "value_z": 0.399,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "000333.SZ": {
       "code": "000333.SZ",
@@ -53,14 +53,14 @@
       "industry": "白色家电",
       "shares": 200,
       "avg_cost": 92.58,
-      "current_price": 92.15,
+      "current_price": 93.7,
       "peak_price": 96.51,
       "buy_date": "2026-11-30",
-      "pe": 14.53,
+      "pe": 14.77,
       "value_z": 0.264,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601857.SH": {
       "code": "601857.SH",
@@ -69,14 +69,14 @@
       "industry": "炼化及贸易",
       "shares": 900,
       "avg_cost": 12.43,
-      "current_price": 12.33,
+      "current_price": 12.57,
       "peak_price": 12.89,
       "buy_date": "2026-11-30",
-      "pe": 12.18,
+      "pe": 12.42,
       "value_z": 0.657,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601088.SH": {
       "code": "601088.SH",
@@ -85,14 +85,14 @@
       "industry": "煤炭开采",
       "shares": 300,
       "avg_cost": 50.35,
-      "current_price": 50.13,
+      "current_price": 51.08,
       "peak_price": 51.29,
       "buy_date": "2026-11-30",
-      "pe": 20.12,
+      "pe": 20.5,
       "value_z": -0.03,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601318.SH": {
       "code": "601318.SH",
@@ -101,14 +101,14 @@
       "industry": "保险Ⅱ",
       "shares": 300,
       "avg_cost": 55.8,
-      "current_price": 53.86,
+      "current_price": 54.26,
       "peak_price": 56.35,
       "buy_date": "2026-11-30",
-      "pe": 9.89,
+      "pe": 9.97,
       "value_z": 1.318,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601668.SH": {
       "code": "601668.SH",
@@ -117,14 +117,14 @@
       "industry": "房屋建设Ⅱ",
       "shares": 5000,
       "avg_cost": 4.72,
-      "current_price": 4.68,
+      "current_price": 4.73,
       "peak_price": 4.89,
       "buy_date": "2026-12-10",
-      "pe": 6.53,
+      "pe": 6.6,
       "value_z": 1.901,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "002415.SZ": {
       "code": "002415.SZ",
@@ -133,14 +133,14 @@
       "industry": "计算机设备",
       "shares": 600,
       "avg_cost": 35.45,
-      "current_price": 35.9,
+      "current_price": 35.95,
       "peak_price": 36.2,
       "buy_date": "2026-12-10",
-      "pe": 18.5,
+      "pe": 18.52,
       "value_z": -0.42,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "000651.SZ": {
       "code": "000651.SZ",
@@ -149,14 +149,14 @@
       "industry": "白色家电",
       "shares": 300,
       "avg_cost": 39.09,
-      "current_price": 39.3,
+      "current_price": 39.38,
       "peak_price": 40.5,
       "buy_date": "2026-12-10",
-      "pe": 8.87,
+      "pe": 8.89,
       "value_z": 1.218,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     }
   },
   "trades": [
@@ -358,6 +358,11 @@
       "date": "2026-12-21",
       "equity": 199610.51,
       "return_pct": -0.19
+    },
+    {
+      "date": "2026-12-22",
+      "equity": 201194.51,
+      "return_pct": 0.6
     }
   ],
   "_pending_signals": {},

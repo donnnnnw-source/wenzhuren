@@ -4,7 +4,7 @@
   "currency": "CNY",
   "currency_symbol": "¥",
   "created_at": "2026-12-01 23:49",
-  "updated_at": "2026-12-21 15:11",
+  "updated_at": "2026-12-22 15:05",
   "initial_capital": 200000.0,
   "cash": 59064.13,
   "realized_pnl": -1690.43,
@@ -26,14 +26,14 @@
       "industry": "房屋建设Ⅱ",
       "shares": 4100,
       "avg_cost": 4.57,
-      "current_price": 4.68,
+      "current_price": 4.73,
       "peak_price": 4.88,
       "buy_date": "2026-12-01",
-      "pe": 6.53,
+      "pe": 6.6,
       "value_z": 2.045,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "000651.SZ": {
       "code": "000651.SZ",
@@ -42,14 +42,14 @@
       "industry": "白色家电",
       "shares": 600,
       "avg_cost": 40.26,
-      "current_price": 39.3,
+      "current_price": 39.38,
       "peak_price": 41.16,
       "buy_date": "2026-12-01",
-      "pe": 8.87,
+      "pe": 8.89,
       "value_z": 1.172,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601166.SH": {
       "code": "601166.SH",
@@ -58,14 +58,14 @@
       "industry": "银行Ⅱ",
       "shares": 800,
       "avg_cost": 20.13,
-      "current_price": 19.35,
+      "current_price": 19.7,
       "peak_price": 20.13,
       "buy_date": "2026-12-01",
-      "pe": 5.45,
+      "pe": 5.55,
       "value_z": 1.229,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "000333.SZ": {
       "code": "000333.SZ",
@@ -74,14 +74,14 @@
       "industry": "白色家电",
       "shares": 100,
       "avg_cost": 92.58,
-      "current_price": 92.15,
+      "current_price": 93.7,
       "peak_price": 96.31,
       "buy_date": "2026-12-01",
-      "pe": 14.53,
+      "pe": 14.77,
       "value_z": -0.03,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "600887.SH": {
       "code": "600887.SH",
@@ -90,14 +90,14 @@
       "industry": "饮料乳品",
       "shares": 500,
       "avg_cost": 32.44,
-      "current_price": 33.73,
+      "current_price": 33.97,
       "peak_price": 35.21,
       "buy_date": "2026-12-01",
-      "pe": 21.46,
+      "pe": 21.61,
       "value_z": -0.356,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "002415.SZ": {
       "code": "002415.SZ",
@@ -106,14 +106,14 @@
       "industry": "计算机设备",
       "shares": 600,
       "avg_cost": 35.41,
-      "current_price": 35.9,
+      "current_price": 35.95,
       "peak_price": 36.23,
       "buy_date": "2026-12-10",
-      "pe": 18.5,
+      "pe": 18.52,
       "value_z": -0.418,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "300760.SZ": {
       "code": "300760.SZ",
@@ -122,14 +122,14 @@
       "industry": "医疗器械",
       "shares": 100,
       "avg_cost": 186.21,
-      "current_price": 182.4,
+      "current_price": 183.55,
       "peak_price": 189.46,
       "buy_date": "2026-12-10",
-      "pe": 28.52,
+      "pe": 28.7,
       "value_z": -0.97,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     },
     "601088.SH": {
       "code": "601088.SH",
@@ -138,14 +138,14 @@
       "industry": "煤炭开采",
       "shares": 300,
       "avg_cost": 48.89,
-      "current_price": 50.13,
+      "current_price": 51.08,
       "peak_price": 51.11,
       "buy_date": "2026-12-10",
-      "pe": 20.12,
+      "pe": 20.5,
       "value_z": -0.297,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-21"
+      "last_quote_date": "2026-12-22"
     }
   },
   "trades": [
@@ -355,6 +355,11 @@
       "date": "2026-12-21",
       "equity": 198211.13,
       "return_pct": -0.89
+    },
+    {
+      "date": "2026-12-22",
+      "equity": 199449.13,
+      "return_pct": -0.28
     }
   ],
   "_pending_signals": {}
