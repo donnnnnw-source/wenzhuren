@@ -3,7 +3,7 @@
   "currency": "HKD",
   "currency_symbol": "HK$",
   "created_at": "2026-12-01 22:34",
-  "updated_at": "2026-12-22 16:05",
+  "updated_at": "2026-12-23 16:05",
   "initial_capital": 200000.0,
   "cash": 74177.83,
   "realized_pnl": -2401.91,
@@ -24,14 +24,14 @@
       "industry": "石油及天然气",
       "shares": 1000,
       "avg_cost": 21.34,
-      "current_price": 21.6,
-      "peak_price": 21.86,
+      "current_price": 22.08,
+      "peak_price": 22.5,
       "buy_date": "2026-12-01",
-      "pe": 6.33,
+      "pe": 6.47,
       "value_z": 1.266,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-22"
+      "last_quote_date": "2026-12-23"
     },
     "01398.HK": {
       "code": "01398.HK",
@@ -40,14 +40,14 @@
       "industry": "银行",
       "shares": 3000,
       "avg_cost": 7.69,
-      "current_price": 7.89,
-      "peak_price": 7.89,
+      "current_price": 7.925,
+      "peak_price": 8.015,
       "buy_date": "2026-12-01",
-      "pe": 6.32,
+      "pe": 6.34,
       "value_z": 1.317,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-22"
+      "last_quote_date": "2026-12-23"
     },
     "00939.HK": {
       "code": "00939.HK",
@@ -56,14 +56,14 @@
       "industry": "银行",
       "shares": 2000,
       "avg_cost": 10.17,
-      "current_price": 10.25,
-      "peak_price": 10.38,
+      "current_price": 10.34,
+      "peak_price": 10.44,
       "buy_date": "2026-12-01",
-      "pe": 6.5,
+      "pe": 6.55,
       "value_z": 1.118,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-22"
+      "last_quote_date": "2026-12-23"
     },
     "00941.HK": {
       "code": "00941.HK",
@@ -72,14 +72,14 @@
       "industry": "电讯",
       "shares": 500,
       "avg_cost": 77.45,
-      "current_price": 78.15,
-      "peak_price": 78.5,
+      "current_price": 79.25,
+      "peak_price": 79.4,
       "buy_date": "2026-12-01",
-      "pe": 11.37,
+      "pe": 11.53,
       "value_z": 0.56,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-22"
+      "last_quote_date": "2026-12-23"
     },
     "01088.HK": {
       "code": "01088.HK",
@@ -88,14 +88,14 @@
       "industry": "煤炭",
       "shares": 500,
       "avg_cost": 39.44,
-      "current_price": 41.24,
-      "peak_price": 41.66,
+      "current_price": 42.44,
+      "peak_price": 42.8,
       "buy_date": "2026-12-01",
-      "pe": 14.0,
+      "pe": 14.41,
       "value_z": 0.052,
       "ret_1m": 0.0,
       "ret_6m": 0.0,
-      "last_quote_date": "2026-12-22"
+      "last_quote_date": "2026-12-23"
     }
   },
   "trades": [
@@ -276,6 +276,11 @@
       "date": "2026-12-22",
       "equity": 199642.83,
       "return_pct": -0.18
+    },
+    {
+      "date": "2026-12-23",
+      "equity": 201557.83,
+      "return_pct": 0.78
     }
   ],
   "_pending_signals": {}
